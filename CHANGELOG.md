@@ -14,6 +14,15 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-06
+
+### Gewijzigd
+
+- Live-card gas: zonder statistieken in de gekozen periode staat er nu een uitleg (met de
+  gassensor en een verwijzing naar de recorder) in plaats van een lege grafiek. Is er wel data maar
+  geen verbruik, dan staat er 0,00 m³.
+- Live-card: het veld Vermogenssensor staat alleen in de editor als Energie op Stroom staat.
+
 ## [0.6.1] - 2026-12-06
 
 ### Opgelost
@@ -221,7 +230,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.2...v0.5.3

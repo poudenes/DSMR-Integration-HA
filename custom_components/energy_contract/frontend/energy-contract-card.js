@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.1";
+const CARD_VERSION = "0.6.2";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1000,6 +1000,7 @@ Object.assign(STRINGS.nl, {
   no_data: "Geen gegevens voor deze periode.",
   no_power: "Geen vermogenssensor gevonden. Kies er een in de editor.",
   no_history: "Geen geschiedenis van {entity}. Staat de sensor in de recorder?",
+  no_gas_stats: "Nog geen statistieken van {entity} in deze periode. Staat de sensor in de recorder? Na een herstart duurt het tot 5 minuten.",
   back_to_today: "Vandaag",
   editor_energy: "Energie",
   editor_level: "Standaardniveau",
@@ -1045,6 +1046,7 @@ Object.assign(STRINGS.en, {
   no_data: "No data for this period.",
   no_power: "No power sensor found. Pick one in the editor.",
   no_history: "No history for {entity}. Is the sensor recorded?",
+  no_gas_stats: "No statistics for {entity} in this period yet. Is the sensor recorded? After a restart this takes up to 5 minutes.",
   back_to_today: "Today",
   editor_energy: "Energy",
   editor_level: "Default level",
@@ -1333,7 +1335,7 @@ class ContractCardBase extends HTMLElement {
 
   static getConfigElement() {
     const editor = document.createElement("energy-contract-simple-editor");
-    editor.schemaFor = (hass) => [...this.editorSchema(hass), ACCENT_SCHEMA];
+    editor.schemaFor = (hass, config) => [...this.editorSchema(hass, config || {}), ACCENT_SCHEMA];
     editor.defaults = { energy: "electricity", ...this.defaults };
     return editor;
   }
@@ -2124,10 +2126,12 @@ function findPowerSensor(hass) {
 class EnergyContractLiveCard extends ContractCardBase {
   static defaults = { range: 1 };
 
-  static editorSchema(hass) {
+  static editorSchema(hass, config = {}) {
+    // The power sensor only applies to electricity.
+    const power = config.energy === "gas" ? [] : [{ name: "power_entity", selector: { entity: { domain: "sensor", device_class: "power" } } }];
     return [
       ...super.editorSchema(hass),
-      { name: "power_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
+      ...power,
       {
         name: "range",
         selector: {
@@ -2230,6 +2234,10 @@ class EnergyContractLiveCard extends ContractCardBase {
       </div>`;
       if (status) return html + status;
       const { slots, step } = this._data;
+      if (slots.every((s) => s.value === null)) {
+        const source = hass.states[this._eid("prijs_gas")]?.attributes?.source || "";
+        return html + `<div class="notice">${t(hass, "no_gas_stats", { entity: esc(source) })}</div>`;
+      }
       const fmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit" });
       const every = Math.max(1, Math.round(slots.length / 6));
       const chart = renderBarChart(hass, {
@@ -2362,7 +2370,7 @@ class EnergyContractSimpleEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     this._form.hass = this._hass;
-    this._form.schema = this.schemaFor(this._hass);
+    this._form.schema = this.schemaFor(this._hass, this._config);
     const data = { ...(this.defaults || {}), ...this._config };
     for (const key of ["range"]) if (data[key] !== undefined) data[key] = String(data[key]);
     this._form.data = data;
