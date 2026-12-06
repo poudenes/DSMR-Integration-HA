@@ -1,0 +1,65 @@
+{
+  "entity": {
+    "sensor": {
+      "price_elec_normal": {
+        "default": "mdi:flash"
+      },
+      "price_elec_low": {
+        "default": "mdi:flash-outline"
+      },
+      "price_gas": {
+        "default": "mdi:fire"
+      },
+      "fixed_per_day": {
+        "default": "mdi:calendar-today"
+      },
+      "days_remaining": {
+        "default": "mdi:calendar-clock"
+      },
+      "cost_elec_day": {
+        "default": "mdi:flash"
+      },
+      "cost_elec_month": {
+        "default": "mdi:flash"
+      },
+      "cost_elec_year": {
+        "default": "mdi:flash"
+      },
+      "cost_gas_day": {
+        "default": "mdi:fire"
+      },
+      "cost_gas_month": {
+        "default": "mdi:fire"
+      },
+      "cost_gas_year": {
+        "default": "mdi:fire"
+      },
+      "cost_fixed_day": {
+        "default": "mdi:calendar-month"
+      },
+      "cost_fixed_month": {
+        "default": "mdi:calendar-month"
+      },
+      "cost_fixed_year": {
+        "default": "mdi:calendar-month"
+      },
+      "cost_total_day": {
+        "default": "mdi:cash-multiple"
+      },
+      "cost_total_month": {
+        "default": "mdi:cash-multiple"
+      },
+      "cost_total_year": {
+        "default": "mdi:cash-multiple"
+      }
+    },
+    "binary_sensor": {
+      "contract_expiring": {
+        "default": "mdi:file-clock",
+        "state": {
+          "on": "mdi:file-alert"
+        }
+      }
+    }
+  }
+}

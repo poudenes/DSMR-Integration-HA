@@ -14,6 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_END_DATE,
     CONF_SOURCE_ELEC_LOW,
     CONF_SOURCE_ELEC_NORMAL,
     CONF_SOURCE_GAS,
@@ -95,6 +96,19 @@ class EnergyContractCoordinator:
     def fixed_day(self, day: date | None = None) -> float:
         """Fixed costs for ``day`` (default: today)."""
         return fixed_day(self.tariffs, day or dt_util.now().date())
+
+    @property
+    def end_date(self) -> date | None:
+        """Contract end date, if set."""
+        end = self.entry.options.get(CONF_END_DATE)
+        return date.fromisoformat(end) if end else None
+
+    @property
+    def days_remaining(self) -> int | None:
+        """Days until the contract end date (negative once expired)."""
+        if (end := self.end_date) is None:
+            return None
+        return (end - dt_util.now().date()).days
 
     # -- Lifecycle ----------------------------------------------------------
 

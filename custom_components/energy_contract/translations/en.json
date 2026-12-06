@@ -73,5 +73,70 @@
     "abort": {
       "already_configured": "A contract with this name already exists."
     }
+  },
+  "device": {
+    "contract": {
+      "name": "Energy contract – {name}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "price_elec_normal": {
+        "name": "Electricity price normal"
+      },
+      "price_elec_low": {
+        "name": "Electricity price low"
+      },
+      "price_gas": {
+        "name": "Gas price"
+      },
+      "fixed_per_day": {
+        "name": "Fixed cost per day"
+      },
+      "days_remaining": {
+        "name": "Contract days remaining"
+      },
+      "cost_elec_day": {
+        "name": "Electricity cost today"
+      },
+      "cost_elec_month": {
+        "name": "Electricity cost this month"
+      },
+      "cost_elec_year": {
+        "name": "Electricity cost this year"
+      },
+      "cost_gas_day": {
+        "name": "Gas cost today"
+      },
+      "cost_gas_month": {
+        "name": "Gas cost this month"
+      },
+      "cost_gas_year": {
+        "name": "Gas cost this year"
+      },
+      "cost_fixed_day": {
+        "name": "Fixed cost today"
+      },
+      "cost_fixed_month": {
+        "name": "Fixed cost this month"
+      },
+      "cost_fixed_year": {
+        "name": "Fixed cost this year"
+      },
+      "cost_total_day": {
+        "name": "Total cost today"
+      },
+      "cost_total_month": {
+        "name": "Total cost this month"
+      },
+      "cost_total_year": {
+        "name": "Total cost this year"
+      }
+    },
+    "binary_sensor": {
+      "contract_expiring": {
+        "name": "Contract expiring"
+      }
+    }
   }
 }

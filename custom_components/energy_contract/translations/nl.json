@@ -73,5 +73,70 @@
     "abort": {
       "already_configured": "Er bestaat al een contract met deze naam."
     }
+  },
+  "device": {
+    "contract": {
+      "name": "Energiecontract – {name}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "price_elec_normal": {
+        "name": "Prijs stroom normaal"
+      },
+      "price_elec_low": {
+        "name": "Prijs stroom dal"
+      },
+      "price_gas": {
+        "name": "Prijs gas"
+      },
+      "fixed_per_day": {
+        "name": "Vaste kosten per dag"
+      },
+      "days_remaining": {
+        "name": "Contract dagen resterend"
+      },
+      "cost_elec_day": {
+        "name": "Kosten stroom vandaag"
+      },
+      "cost_elec_month": {
+        "name": "Kosten stroom deze maand"
+      },
+      "cost_elec_year": {
+        "name": "Kosten stroom dit jaar"
+      },
+      "cost_gas_day": {
+        "name": "Kosten gas vandaag"
+      },
+      "cost_gas_month": {
+        "name": "Kosten gas deze maand"
+      },
+      "cost_gas_year": {
+        "name": "Kosten gas dit jaar"
+      },
+      "cost_fixed_day": {
+        "name": "Vaste kosten vandaag"
+      },
+      "cost_fixed_month": {
+        "name": "Vaste kosten deze maand"
+      },
+      "cost_fixed_year": {
+        "name": "Vaste kosten dit jaar"
+      },
+      "cost_total_day": {
+        "name": "Kosten totaal vandaag"
+      },
+      "cost_total_month": {
+        "name": "Kosten totaal deze maand"
+      },
+      "cost_total_year": {
+        "name": "Kosten totaal dit jaar"
+      }
+    },
+    "binary_sensor": {
+      "contract_expiring": {
+        "name": "Contract loopt af"
+      }
+    }
   }
 }

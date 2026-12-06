@@ -8,8 +8,7 @@ from homeassistant.core import HomeAssistant
 
 from .coordinator import EnergyContractCoordinator, async_remove_storage
 
-# Platforms are added in later steps (sensor, binary_sensor).
-PLATFORMS: list[Platform] = []
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 type EnergyContractConfigEntry = ConfigEntry[EnergyContractCoordinator]
 
@@ -21,7 +20,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergyContractConfigEntr
     entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_reload_on_update))
     return True
+
+
+async def _async_reload_on_update(hass: HomeAssistant, entry: EnergyContractConfigEntry) -> None:
+    """Reload when options change (sources, tariffs or end date)."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EnergyContractConfigEntry) -> bool:
