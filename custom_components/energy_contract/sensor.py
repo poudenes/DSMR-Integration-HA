@@ -193,7 +193,7 @@ class EnergyContractCostSensor(EnergyContractEntity, SensorEntity):
             "sensor",
             f"cost_{cost}_{period}",
             f"kosten_{_COST_OBJECT_ID[cost]}_{_PERIOD_OBJECT_ID[period]}",
-            DEVICE_COSTS,
+            DEVICE_TARIFFS if cost == COST_FIXED else DEVICE_COSTS,
         )
         self._cost = cost
         self._period = period

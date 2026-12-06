@@ -270,9 +270,12 @@ async def test_two_devices(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 
     on_costs = {e.entity_id for e in er.async_entries_for_device(ent_reg, costs.id)}
     on_tariffs = {e.entity_id for e in er.async_entries_for_device(ent_reg, tariffs.id)}
-    assert len(on_costs) == 12
-    assert all("_kosten_" in e for e in on_costs)
+    assert len(on_costs) == 9
+    assert all("_kosten_" in e and "_kosten_vast_" not in e for e in on_costs)
     assert on_tariffs == {
+        f"{PREFIX}_kosten_vast_vandaag",
+        f"{PREFIX}_kosten_vast_deze_maand",
+        f"{PREFIX}_kosten_vast_dit_jaar",
         f"{PREFIX}_prijs_stroom_normaal",
         f"{PREFIX}_prijs_stroom_dal",
         f"{PREFIX}_prijs_gas",

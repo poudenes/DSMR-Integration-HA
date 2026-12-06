@@ -14,6 +14,14 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-06
+
+### Gewijzigd
+
+- De sensoren voor vaste kosten (vandaag, deze maand en dit jaar) staan nu onder het
+  apparaat **Energiecontract – <naam> – Tarieven**. Het kostenapparaat bevat nu de 9
+  sensoren voor stroom, gas en totaal.
+
 ## [0.2.1] - 2026-12-06
 
 ### Gewijzigd
@@ -81,7 +89,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.0...v0.1.1
