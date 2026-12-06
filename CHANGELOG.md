@@ -14,6 +14,19 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+### Gewijzigd
+
+- De sensoren staan nu verdeeld over twee apparaten:
+  - **Energiecontract – <naam>**: de 12 kostensensoren (stroom, gas, vast en totaal;
+    vandaag, deze maand en dit jaar).
+  - **Energiecontract – <naam> – Tarieven**: de vaste gegevens uit de setup (prijs stroom
+    normaal/dal, prijs gas, vaste kosten per dag, contract dagen resterend en contract
+    loopt af).
+- Entity-id's, statistieken en opslag blijven ongewijzigd; na de update verhuizen de
+  sensoren vanzelf naar het juiste apparaat.
+
 ## [0.2.0] - 2026-12-06
 
 ### Toegevoegd
@@ -68,7 +81,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/poudenes/DSMR-Integration-HA/releases/tag/v0.1.0

@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import EnergyContractConfigEntry
 from .const import EXPIRY_WARNING_DAYS
 from .coordinator import EnergyContractCoordinator
-from .entity import EnergyContractEntity
+from .entity import DEVICE_TARIFFS, EnergyContractEntity
 
 
 async def async_setup_entry(
@@ -32,7 +32,9 @@ class ContractExpiringBinarySensor(EnergyContractEntity, BinarySensorEntity):
 
     def __init__(self, coordinator: EnergyContractCoordinator) -> None:
         """Initialize the binary sensor."""
-        super().__init__(coordinator, "binary_sensor", "contract_expiring", "contract_loopt_af")
+        super().__init__(
+            coordinator, "binary_sensor", "contract_expiring", "contract_loopt_af", DEVICE_TARIFFS
+        )
 
     @property
     def is_on(self) -> bool | None:

@@ -77,6 +77,9 @@
   "device": {
     "contract": {
       "name": "Energiecontract – {name}"
+    },
+    "tariffs": {
+      "name": "Energiecontract – {name} – Tarieven"
     }
   },
   "entity": {

@@ -246,3 +246,37 @@ async def test_remove_entry_cleans_up(hass: HomeAssistant, entry: MockConfigEntr
     await hass.async_block_till_done()
     assert f"{DOMAIN}.{entry.entry_id}" not in hass_storage
     assert not [i for (d, i) in ir.async_get(hass).issues if d == DOMAIN]
+
+
+async def test_two_devices(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Costs on the contract device; prices and contract data on the 'Tarieven' device."""
+    from homeassistant.helpers import device_registry as dr
+
+    set_meters(hass)
+    await setup_entry(hass, entry)
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+
+    devices = {
+        ident: dev
+        for dev in dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
+        for ident in dev.identifiers
+    }
+    costs = devices.get((DOMAIN, entry.entry_id))
+    tariffs = devices.get((DOMAIN, f"{entry.entry_id}_tariffs"))
+    assert costs is not None and tariffs is not None
+    assert tariffs.id != costs.id
+    assert tariffs.manufacturer == costs.manufacturer == "Coolblue"
+
+    on_costs = {e.entity_id for e in er.async_entries_for_device(ent_reg, costs.id)}
+    on_tariffs = {e.entity_id for e in er.async_entries_for_device(ent_reg, tariffs.id)}
+    assert len(on_costs) == 12
+    assert all("_kosten_" in e for e in on_costs)
+    assert on_tariffs == {
+        f"{PREFIX}_prijs_stroom_normaal",
+        f"{PREFIX}_prijs_stroom_dal",
+        f"{PREFIX}_prijs_gas",
+        f"{PREFIX}_vaste_kosten_per_dag",
+        f"{PREFIX}_contract_dagen_resterend",
+        "binary_sensor.3_jaar_zeker_contract_loopt_af",
+    }

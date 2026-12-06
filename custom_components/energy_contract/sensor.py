@@ -20,7 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from . import EnergyContractConfigEntry
 from .coordinator import EnergyContractCoordinator
-from .entity import EnergyContractEntity
+from .entity import DEVICE_COSTS, DEVICE_TARIFFS, EnergyContractEntity
 from .model import (
     COST_ELEC,
     COST_FIXED,
@@ -82,6 +82,7 @@ class EnergyContractSensorDescription(SensorEntityDescription):
 
     object_id: str
     value_fn: Callable[[EnergyContractCoordinator], float | int | None]
+    device: str = DEVICE_TARIFFS
 
 
 VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
@@ -159,7 +160,9 @@ class EnergyContractValueSensor(EnergyContractEntity, SensorEntity):
         description: EnergyContractSensorDescription,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, "sensor", description.key, description.object_id)
+        super().__init__(
+            coordinator, "sensor", description.key, description.object_id, description.device
+        )
         self.entity_description = description
 
     @property
@@ -190,6 +193,7 @@ class EnergyContractCostSensor(EnergyContractEntity, SensorEntity):
             "sensor",
             f"cost_{cost}_{period}",
             f"kosten_{_COST_OBJECT_ID[cost]}_{_PERIOD_OBJECT_ID[period]}",
+            DEVICE_COSTS,
         )
         self._cost = cost
         self._period = period
