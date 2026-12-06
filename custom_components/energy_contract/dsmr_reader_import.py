@@ -15,6 +15,12 @@ existing statistics from that hour on are shifted (async_adjust_statistics)
 so the sums connect without a jump. The applied shift is stored, which makes
 re-running the import idempotent.
 
+Consumption (kWh normal/low, m³ gas) goes into external statistics of the
+integration (``energy_contract:<contract>_verbruik_*``), up to the first hour
+the current meter entity has statistics of its own. They are cleared and
+rewritten on every run, so re-running is idempotent; the card adds them to the
+meter's own statistics.
+
 The API key is only used for the requests: it is never stored or logged.
 """
 
@@ -43,11 +49,14 @@ from .model import (
     COST_ELEC,
     COST_FIXED,
     COST_GAS,
+    METER_KEYS,
     PERIOD_DAY,
     PERIOD_MONTH,
     PERIOD_YEAR,
     PERIODS,
+    USAGE_METERS,
     fixed_day,
+    history_statistic_id,
     period_start,
     prices,
 )
@@ -213,6 +222,7 @@ class ImportPlan:
     hour_rows: int
     first_day: date | None
     last_day: date | None
+    usage: dict[str, float] = field(default_factory=dict)
 
     @property
     def total(self) -> float:
@@ -308,6 +318,38 @@ def build_hourly_costs(
         first_day=all_days[0] if all_days else None,
         last_day=all_days[-1] if all_days else None,
     )
+
+
+def build_hourly_usage(
+    hour_rows: list[dict[str, Any]],
+    day_rows: list[dict[str, Any]],
+    field_name: str,
+    boundary: datetime,
+) -> list[tuple[datetime, float]]:
+    """Consumption per hour before ``boundary``; days without hour data at 00:00."""
+    values: dict[datetime, float] = defaultdict(float)
+    hour_days: set[date] = set()
+    for row in hour_rows:
+        start = _parse_dt(row["hour_start"])
+        hour_days.add(dt_util.as_local(start).date())
+        if start < boundary:
+            values[start] += _num(row.get(field_name))
+    for row in day_rows:
+        day = date.fromisoformat(row["day"])
+        midnight = _local_midnight_utc(day)
+        if day not in hour_days and midnight < boundary:
+            values[midnight] += _num(row.get(field_name))
+    return sorted(values.items())
+
+
+def usage_statistic_rows(points: list[tuple[datetime, float]]) -> list[dict[str, Any]]:
+    """StatisticData rows (running total as state and sum) for one meter."""
+    rows: list[dict[str, Any]] = []
+    running = 0.0
+    for start, value in points:
+        running += value
+        rows.append({"start": start, "state": round(running, 3), "sum": round(running, 3)})
+    return rows
 
 
 def statistic_rows(plan: ImportPlan, bucket: str, period: str) -> Iterator[dict[str, Any]]:
@@ -411,10 +453,18 @@ async def async_run_import(
             minute=0, second=0, microsecond=0
         )
 
+    # Consumption: up to the first hour the current meter has statistics of its own.
+    now_hour = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    usage_boundaries: dict[str, datetime] = {}
+    for meter in METER_KEYS:
+        if source := entry.options.get(USAGE_METERS[meter][0]):
+            usage_boundaries[meter] = await _first_own_hour(hass, {source}) or now_hour
+    fetch_until = max([boundary, *usage_boundaries.values()])
+
     client = DsmrReaderClient(async_get_clientsession(hass), url, api_key)
     await client.async_validate()
-    hour_rows = await client.async_hours(from_date, boundary)
-    day_rows = await client.async_days(from_date, dt_util.as_local(boundary).date())
+    hour_rows = await client.async_hours(from_date, fetch_until)
+    day_rows = await client.async_days(from_date, dt_util.as_local(fetch_until).date())
 
     options = entry.options
     current = {k: float(options[k]) for k in TARIFF_KEYS}
@@ -453,6 +503,8 @@ async def async_run_import(
         applied[statistic_id] = imported_sum
         await recorder.async_block_till_done()
 
+    plan.usage = await _async_import_usage(hass, entry, hour_rows, day_rows, usage_boundaries)
+
     await store.async_save({"boundary": boundary.isoformat(), "applied": applied})
     _LOGGER.info(
         "%s: imported %d hours (%s – %s), %.2f EUR, mode %s",
@@ -466,6 +518,61 @@ async def async_run_import(
     return plan
 
 
+def history_statistic_ids(entry: ConfigEntry) -> list[str]:
+    """All consumption history statistic ids of an entry."""
+    slug = entry.unique_id or entry.title
+    return [history_statistic_id(slug, meter) for meter in METER_KEYS]
+
+
+async def _async_import_usage(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    hour_rows: list[dict[str, Any]],
+    day_rows: list[dict[str, Any]],
+    boundaries: dict[str, datetime],
+) -> dict[str, float]:
+    """Rewrite the consumption history statistics; returns the total per meter."""
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.models import StatisticMeanType  # noqa: PLC0415
+    from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
+        async_add_external_statistics,
+    )
+
+    recorder = get_instance(hass)
+    recorder.async_clear_statistics(history_statistic_ids(entry))
+    await recorder.async_block_till_done()
+
+    slug = entry.unique_id or entry.title
+    totals: dict[str, float] = {}
+    for meter, boundary in boundaries.items():
+        _source, field_name, unit, unit_class, object_id = USAGE_METERS[meter]
+        rows = usage_statistic_rows(build_hourly_usage(hour_rows, day_rows, field_name, boundary))
+        if not rows:
+            continue
+        metadata = {
+            "has_sum": True,
+            "mean_type": StatisticMeanType.NONE,
+            "name": f"{entry.title} {object_id.replace('_', ' ')}",
+            "source": DOMAIN,
+            "statistic_id": history_statistic_id(slug, meter),
+            "unit_class": unit_class,
+            "unit_of_measurement": unit,
+        }
+        async_add_external_statistics(hass, metadata, rows)  # type: ignore[arg-type]
+        totals[meter] = rows[-1]["sum"]
+    await recorder.async_block_till_done()
+    return totals
+
+
+async def async_clear_history_statistics(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the consumption history statistics of a removed entry."""
+    if "recorder" not in hass.config.components:
+        return
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+
+    get_instance(hass).async_clear_statistics(history_statistic_ids(entry))
+
+
 # ---------------------------------------------------------------------------
 # Background job with notifications
 # ---------------------------------------------------------------------------
@@ -474,13 +581,15 @@ _MESSAGES = {
     "nl": {
         "title": "DSMR Reader-import – {name}",
         "started": "Import van de DSMR Reader-geschiedenis is gestart. Dit kan enkele minuten duren.",
-        "done": "{years} jaar geïmporteerd ({first} t/m {last}), {hours} uren, € {total} totaal.",
+        "done": "{years} jaar geïmporteerd ({first} t/m {last}), {hours} uren, € {total} totaal, "
+        "{kwh} kWh en {m3} m³ verbruik.",
         "failed": "Import mislukt: {reason}.",
     },
     "en": {
         "title": "DSMR Reader import – {name}",
         "started": "Importing the DSMR Reader history has started. This may take a few minutes.",
-        "done": "Imported {years} years ({first} – {last}), {hours} hours, € {total} total.",
+        "done": "Imported {years} years ({first} – {last}), {hours} hours, € {total} total, "
+        "{kwh} kWh and {m3} m³ consumption.",
         "failed": "Import failed: {reason}.",
     },
 }
@@ -502,6 +611,10 @@ _REASONS = {
         "unknown": "unknown error (see log)",
     },
 }
+
+
+def _nl_number(value: float, digits: int) -> str:
+    return f"{value:,.{digits}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def _texts(hass: HomeAssistant) -> tuple[dict[str, str], dict[str, str]]:
@@ -544,7 +657,9 @@ def async_start_import(
                 first=plan.first_day.strftime("%d-%m-%Y") if plan.first_day else "?",
                 last=plan.last_day.strftime("%d-%m-%Y") if plan.last_day else "?",
                 hours=f"{plan.hour_rows:,}".replace(",", "."),
-                total=f"{plan.total:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
+                total=_nl_number(plan.total, 2),
+                kwh=_nl_number(plan.usage.get("elec_normal", 0) + plan.usage.get("elec_low", 0), 0),
+                m3=_nl_number(plan.usage.get("gas", 0), 0),
             )
         persistent_notification.async_create(hass, message, title, notification_id)
 

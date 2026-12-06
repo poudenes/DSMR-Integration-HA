@@ -19,7 +19,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import EnergyContractConfigEntry
-from .const import CONF_SOURCE_ELEC_LOW, CONF_SOURCE_ELEC_NORMAL, CONF_SOURCE_GAS
 from .coordinator import EnergyContractCoordinator
 from .entity import DEVICE_COSTS, DEVICE_TARIFFS, EnergyContractEntity
 from .model import (
@@ -33,7 +32,9 @@ from .model import (
     PERIOD_MONTH,
     PERIOD_YEAR,
     PERIODS,
+    USAGE_METERS,
     PeriodTotals,
+    history_statistic_id,
 )
 
 # ISO 4217 code, as expected by the monetary device class and the Energy
@@ -84,16 +85,16 @@ class EnergyContractSensorDescription(SensorEntityDescription):
     object_id: str
     value_fn: Callable[[EnergyContractCoordinator], float | int | None]
     device: str = DEVICE_TARIFFS
-    # Option key of the meter this price applies to; exposed as attribute "source"
-    # so the card can show consumption next to costs.
-    source_option: str | None = None
+    # Meter this price applies to; exposed as attributes "source" (meter entity) and
+    # "history" (imported consumption history) so the card can show consumption.
+    meter: str | None = None
 
 
 VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
     EnergyContractSensorDescription(
         key="price_elec_normal",
         object_id="prijs_stroom_normaal",
-        source_option=CONF_SOURCE_ELEC_NORMAL,
+        meter=METER_ELEC_NORMAL,
         native_unit_of_measurement=PRICE_UNIT_KWH,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=6,
@@ -102,7 +103,7 @@ VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
     EnergyContractSensorDescription(
         key="price_elec_low",
         object_id="prijs_stroom_dal",
-        source_option=CONF_SOURCE_ELEC_LOW,
+        meter=METER_ELEC_LOW,
         native_unit_of_measurement=PRICE_UNIT_KWH,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=6,
@@ -111,7 +112,7 @@ VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
     EnergyContractSensorDescription(
         key="price_gas",
         object_id="prijs_gas",
-        source_option=CONF_SOURCE_GAS,
+        meter=METER_GAS,
         native_unit_of_measurement=PRICE_UNIT_M3,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=6,
@@ -179,10 +180,14 @@ class EnergyContractValueSensor(EnergyContractEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        """Expose the meter entity a price applies to."""
-        if (option := self.entity_description.source_option) is None:
+        """Expose the meter entity and consumption history a price applies to."""
+        if (meter := self.entity_description.meter) is None:
             return None
-        return {"source": self.coordinator.entry.options.get(option)}
+        entry = self.coordinator.entry
+        return {
+            "source": entry.options.get(USAGE_METERS[meter][0]),
+            "history": history_statistic_id(entry.unique_id or entry.title, meter),
+        }
 
 
 # ---------------------------------------------------------------------------

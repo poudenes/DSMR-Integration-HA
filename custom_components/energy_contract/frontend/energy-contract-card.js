@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.3.2";
+const CARD_VERSION = "0.4.0";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -299,11 +299,15 @@ class EnergyContractCard extends HTMLElement {
     const total = `sensor.${prefix}_kosten_totaal_vandaag`;
     const elec = `sensor.${prefix}_kosten_stroom_vandaag`;
     const gas = `sensor.${prefix}_kosten_gas_vandaag`;
-    // Meters behind the contract (attribute "source" on the price sensors).
-    const source = (suffix) => this._hass.states[`sensor.${prefix}_${suffix}`]?.attributes?.source;
+    // Meters behind the contract: the meter's own statistics ("source") plus the
+    // consumption history imported from DSMR Reader ("history"); they don't overlap.
+    const meter = (suffix) => {
+      const attributes = this._hass.states[`sensor.${prefix}_${suffix}`]?.attributes || {};
+      return [attributes.source, attributes.history].filter(Boolean);
+    };
     const meters = {
-      kwh: [source("prijs_stroom_normaal"), source("prijs_stroom_dal")].filter(Boolean),
-      m3: [source("prijs_gas")].filter(Boolean),
+      kwh: [...meter("prijs_stroom_normaal"), ...meter("prijs_stroom_dal")],
+      m3: meter("prijs_gas"),
     };
     const meterIds = [...meters.kwh, ...meters.m3];
     const sameDayLastYear = new Date(year - 1, now.getMonth(), now.getDate());

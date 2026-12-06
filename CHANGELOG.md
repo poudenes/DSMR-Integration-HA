@@ -14,6 +14,23 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
+### Toegevoegd
+
+- De DSMR Reader-import neemt nu ook het **verbruik** over (kWh normaal, kWh dal en m³ gas).
+  Het komt in eigen statistieken van de integratie
+  (`energy_contract:<contract>_verbruik_stroom_normaal`, `…_verbruik_stroom_dal` en
+  `…_verbruik_gas`), tot het eerste uur waarin je huidige meter zelf statistieken heeft.
+  De statistieken van je meters zelf worden niet aangepast.
+- Bij elke import worden deze verbruiksstatistieken eerst gewist en opnieuw geschreven, dus
+  opnieuw importeren telt niets dubbel. Na een overstap naar andere meters (bv. de DSMR-integratie
+  van HA) importeer je opnieuw om de geschiedenis tot de overstap aan te vullen.
+- De prijssensoren hebben een attribuut `history` met de bijbehorende verbruiksstatistiek; de card
+  telt die op bij de statistieken van de meter, zodat de tooltip ook vóór november kWh en m³ toont.
+- De melding na de import noemt ook het geïmporteerde verbruik.
+- Bij het verwijderen van een contract worden de verbruiksstatistieken ook verwijderd.
+
 ## [0.3.2] - 2026-12-06
 
 ### Toegevoegd
@@ -132,7 +149,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.2...v0.3.0

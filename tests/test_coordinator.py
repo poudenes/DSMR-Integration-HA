@@ -301,4 +301,5 @@ async def test_price_sensors_expose_source(hass: HomeAssistant, entry: MockConfi
     ):
         state = hass.states.get(f"{PREFIX}_{object_id}")
         assert state.attributes["source"] == entry.options[option]
+        assert state.attributes["history"].startswith("energy_contract:3_jaar_zeker_verbruik_")
     assert "source" not in hass.states.get(f"{PREFIX}_vaste_kosten_per_dag").attributes

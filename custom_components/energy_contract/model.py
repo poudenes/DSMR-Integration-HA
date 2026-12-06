@@ -13,6 +13,8 @@ from datetime import date, timedelta
 from enum import StrEnum
 from typing import Any
 
+from homeassistant.util import slugify
+
 from .const import (
     CONF_ELEC_DELIVERY_LOW,
     CONF_ELEC_DELIVERY_NORMAL,
@@ -26,6 +28,10 @@ from .const import (
     CONF_GAS_GRID_DAY,
     CONF_GAS_ODE,
     CONF_GAS_TAX,
+    CONF_SOURCE_ELEC_LOW,
+    CONF_SOURCE_ELEC_NORMAL,
+    CONF_SOURCE_GAS,
+    DOMAIN,
 )
 
 # Periods, cost buckets and consumption buckets.
@@ -328,3 +334,20 @@ class ContractState:
             periods=periods,
             fixed_booked_through=date.fromisoformat(booked) if booked else None,
         )
+
+
+# ---------------------------------------------------------------------------
+# Consumption history (external statistics filled by the DSMR Reader import)
+# ---------------------------------------------------------------------------
+
+# meter -> (source option, DSMR Reader field, unit, unit class, object id)
+USAGE_METERS: dict[str, tuple[str, str, str, str, str]] = {
+    METER_ELEC_NORMAL: (CONF_SOURCE_ELEC_NORMAL, "electricity2", "kWh", "energy", "verbruik_stroom_normaal"),
+    METER_ELEC_LOW: (CONF_SOURCE_ELEC_LOW, "electricity1", "kWh", "energy", "verbruik_stroom_dal"),
+    METER_GAS: (CONF_SOURCE_GAS, "gas", "m³", "volume", "verbruik_gas"),
+}
+
+
+def history_statistic_id(entry_slug: str, meter: str) -> str:
+    """External statistic id holding the imported consumption history of one meter."""
+    return f"{DOMAIN}:{slugify(entry_slug)}_{USAGE_METERS[meter][4]}"

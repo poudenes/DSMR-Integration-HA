@@ -20,6 +20,7 @@ from .dsmr_reader_import import (
     DEFAULT_URL,
     DsmrReaderClient,
     DsmrReaderError,
+    async_clear_history_statistics,
     async_remove_import_storage,
     async_start_import,
 )
@@ -107,3 +108,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove stored state, import bookkeeping and repair issues when the entry is deleted."""
     await async_remove_storage(hass, entry.entry_id)
     await async_remove_import_storage(hass, entry.entry_id)
+    await async_clear_history_statistics(hass, entry)

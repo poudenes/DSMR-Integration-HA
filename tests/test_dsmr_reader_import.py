@@ -28,6 +28,7 @@ from custom_components.energy_contract.const import DOMAIN
 from custom_components.energy_contract.model import fixed_day
 
 from .conftest import (
+    ENTITY_NORMAL,
     FIXED_DAY_365,
     NOW,
     PREFIX,
@@ -475,6 +476,77 @@ async def test_entry_removal_removes_import_storage(
         hass, entry, url=URL, api_key="secret", from_date=None, cost_mode=imp.COST_MODE_RECALCULATE
     )
     assert f"{DOMAIN}.{entry.entry_id}.import" in hass_storage
+    gas_history = imp.history_statistic_ids(entry)[2]
+    assert await _sums(hass, gas_history)
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert f"{DOMAIN}.{entry.entry_id}.import" not in hass_storage
+    assert await _sums(hass, gas_history) == []
+
+
+# ---------------------------------------------------------------------------
+# Consumption history
+# ---------------------------------------------------------------------------
+
+
+async def test_build_hourly_usage(hass: HomeAssistant) -> None:
+    """Hours before the boundary; days without hour data at 00:00."""
+    hours = [
+        _hour("2026-12-05T10:00:00+01:00", low=0.4, normal=2.0),
+        _hour("2026-12-05T11:00:00+01:00", normal=1.0),
+        _hour("2026-12-06T02:00:00+01:00", normal=9.0),  # after the boundary
+    ]
+    days = [_day("2026-12-04", electricity2="7.000"), _day("2026-12-05", electricity2="99.000")]
+    points = imp.build_hourly_usage(hours, days, "electricity2", _utc("2026-12-06 00:00:00+01:00"))
+    assert points == [
+        (_utc("2026-12-04 00:00:00+01:00"), 7.0),
+        (_utc("2026-12-05 10:00:00+01:00"), 2.0),
+        (_utc("2026-12-05 11:00:00+01:00"), 1.0),
+    ]
+    rows = imp.usage_statistic_rows(points)
+    assert [r["sum"] for r in rows] == [7.0, 9.0, 10.0]
+
+
+async def test_import_writes_consumption_history(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """History per meter up to the meter's own first statistic; re-run is idempotent."""
+    set_meters(hass)
+    entry = make_entry(start_date="2026-12-05")
+    await setup_entry(hass, entry)
+
+    # The normal-tariff meter has its own statistics from 03:00 today.
+    async_import_statistics(
+        hass,
+        {
+            "has_sum": True,
+            "mean_type": StatisticMeanType.NONE,
+            "name": None,
+            "source": "recorder",
+            "statistic_id": ENTITY_NORMAL,
+            "unit_class": "energy",
+            "unit_of_measurement": "kWh",
+        },
+        [{"start": _utc("2026-12-06 03:00:00+01:00"), "state": 100.0, "sum": 0.0}],
+    )
+    await async_wait_recording_done(hass)
+
+    hours = [
+        _hour("2026-12-05T10:00:00+01:00", low=0.5, normal=2.0),
+        _hour("2026-12-06T02:00:00+01:00", normal=1.0, gas=0.25),
+        _hour("2026-12-06T04:00:00+01:00", normal=5.0, gas=1.25),  # normal: own statistics
+    ]
+    _mock_api(aioclient_mock, hours, [_day("2026-12-04", electricity2="7.000", gas="3.000")])
+    normal_id, low_id, gas_id = imp.history_statistic_ids(entry)
+    assert normal_id == "energy_contract:3_jaar_zeker_verbruik_stroom_normaal"
+
+    for _ in range(2):
+        plan = await imp.async_run_import(
+            hass, entry, url=URL, api_key="secret", from_date=None, cost_mode=imp.COST_MODE_RECALCULATE
+        )
+        assert plan.usage == pytest.approx({"elec_normal": 10.0, "elec_low": 0.5, "gas": 4.5})
+        normal = await _sums(hass, normal_id)
+        assert [s for _, s in normal] == pytest.approx([7.0, 9.0, 10.0])
+        assert normal[-1][0] == _utc("2026-12-06 02:00:00+01:00")
+        assert (await _sums(hass, gas_id))[-1] == (_utc("2026-12-06 04:00:00+01:00"), pytest.approx(4.5))
+        assert (await _sums(hass, low_id))[-1][1] == pytest.approx(0.5)
