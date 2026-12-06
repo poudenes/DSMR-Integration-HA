@@ -14,6 +14,13 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-06
+
+### Toegevoegd
+
+- Hoofdcard: de opties `elec_color`, `gas_color` en `fixed_color` om de kleuren van de
+  verdeling stroom / gas / vast (balk en legenda) aan te passen, naast `accent_color`.
+
 ## [0.6.4] - 2026-12-06
 
 ### Toegevoegd
@@ -255,7 +262,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.5...HEAD
+[0.6.5]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.1...v0.6.2

@@ -45,6 +45,15 @@ def test_cards_support_accent_color() -> None:
     assert "editor_accent_color" in card
 
 
+def test_main_card_breakdown_colours() -> None:
+    """The main card lets the user colour electricity, gas and fixed costs."""
+    card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
+    for key in ("elec_color", "gas_color", "fixed_color"):
+        assert f'name: "{key}"' in card
+        assert f"cssColor(c.{key})" in card
+        assert card.count(f"editor_{key}:") == 2
+
+
 async def test_card_registered_once(hass: HomeAssistant) -> None:
     """With http and frontend running the card is served and added to dashboards."""
     hass.http = MagicMock()

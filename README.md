@@ -86,8 +86,19 @@ Elke card (ook de hoofdcard) heeft de optie `accent_color`: elke CSS-kleur, bijv
 `"rgb(77, 34, 179)"`, `"#FF7A59"` of `var(--primary-color)`. Die kleurt de staven en lijnen,
 de actieve tab, de gekozen dag in de kalender en de laad-indicator, en geeft de achtergrond
 een zachte gloed vanuit de rechterbovenhoek. Zonder deze optie gebruiken
-de cards de energiekleuren van je thema (stroom blauw, gas rood). De verdeling stroom / gas / vast
-in de hoofdcard houdt altijd die energiekleuren.
+de cards de energiekleuren van je thema (stroom blauw, gas rood).
+
+De verdeling stroom / gas / vast in de hoofdcard gebruikt standaard ook die energiekleuren.
+Met `elec_color`, `gas_color` en `fixed_color` kies je per onderdeel een eigen CSS-kleur:
+
+```yaml
+type: custom:energy-contract-card
+entry: 3_jaar_zeker
+accent_color: rgb(77, 34, 179)
+elec_color: "#4D9DE0"
+gas_color: "#E15554"
+fixed_color: "#9E9E9E"
+```
 
 ```yaml
 type: custom:energy-contract-archive-card

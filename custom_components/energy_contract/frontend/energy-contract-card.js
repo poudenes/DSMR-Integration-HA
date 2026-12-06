@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.4";
+const CARD_VERSION = "0.6.5";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -48,6 +48,9 @@ const STRINGS = {
     editor_show_months: "Grafiek tonen",
     editor_show_tariffs: "Tarieven en contract tonen",
     editor_accent_color: "Accentkleur (CSS, optioneel)",
+    editor_elec_color: "Kleur stroom in verdeling (CSS, optioneel)",
+    editor_gas_color: "Kleur gas in verdeling (CSS, optioneel)",
+    editor_fixed_color: "Kleur vaste kosten in verdeling (CSS, optioneel)",
     card_description: "Kosten, verwachting en maandvergelijking van je energiecontract.",
   },
   en: {
@@ -83,6 +86,9 @@ const STRINGS = {
     editor_show_months: "Show chart",
     editor_show_tariffs: "Show tariffs and contract",
     editor_accent_color: "Accent colour (CSS, optional)",
+    editor_elec_color: "Electricity colour in breakdown (CSS, optional)",
+    editor_gas_color: "Gas colour in breakdown (CSS, optional)",
+    editor_fixed_color: "Fixed costs colour in breakdown (CSS, optional)",
     card_description: "Costs, forecast and monthly comparison of your energy contract.",
   },
 };
@@ -106,14 +112,19 @@ function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-// Optional accent_color: any CSS colour, or [r, g, b]. Returns a style attribute for ha-card.
-function accentStyle(config) {
-  let value = config?.accent_color;
+// A user colour option: any CSS colour, or [r, g, b]. Returns an escaped CSS value or null.
+function cssColor(value) {
   if (Array.isArray(value) && value.length === 3) value = `rgb(${value.map(Number).join(", ")})`;
-  if (typeof value !== "string" || !value.trim()) return "";
+  if (typeof value !== "string" || !value.trim()) return null;
   value = value.trim();
-  if (window.CSS?.supports && !CSS.supports("color", value)) return "";
-  return ` style="--ec-accent: ${esc(value)}"`;
+  if (window.CSS?.supports && !CSS.supports("color", value)) return null;
+  return esc(value);
+}
+
+// Optional accent_color. Returns a style attribute for ha-card.
+function accentStyle(config) {
+  const value = cssColor(config?.accent_color);
+  return value ? ` style="--ec-accent: ${value}"` : "";
 }
 
 const ACCENT_SCHEMA = { name: "accent_color", selector: { text: {} } };
@@ -540,9 +551,9 @@ class EnergyContractCard extends HTMLElement {
     const now = new Date();
     const total = stateNumber(hass, totalId);
     const parts = [
-      { key: "elec", id: this._eid(`kosten_stroom_${p}`), color: "var(--energy-grid-consumption-color, #488fc2)" },
-      { key: "gas", id: this._eid(`kosten_gas_${p}`), color: "var(--energy-gas-color, #8e021b)" },
-      { key: "fixed", id: this._eid(`kosten_vast_${p}`), color: "var(--secondary-text-color, #727272)" },
+      { key: "elec", id: this._eid(`kosten_stroom_${p}`), color: cssColor(c.elec_color) || "var(--energy-grid-consumption-color, #488fc2)" },
+      { key: "gas", id: this._eid(`kosten_gas_${p}`), color: cssColor(c.gas_color) || "var(--energy-gas-color, #8e021b)" },
+      { key: "fixed", id: this._eid(`kosten_vast_${p}`), color: cssColor(c.fixed_color) || "var(--secondary-text-color, #727272)" },
     ].map((part) => ({ ...part, value: stateNumber(hass, part.id) || 0 }));
     const partsSum = parts.reduce((a, part) => a + part.value, 0);
 
@@ -952,6 +963,9 @@ class EnergyContractCardEditor extends HTMLElement {
       { name: "show_months", selector: { boolean: {} } },
       { name: "show_tariffs", selector: { boolean: {} } },
       ACCENT_SCHEMA,
+      { name: "elec_color", selector: { text: {} } },
+      { name: "gas_color", selector: { text: {} } },
+      { name: "fixed_color", selector: { text: {} } },
     ];
     this._form.data = {
       period: "month",
