@@ -18,6 +18,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfEnergy, UnitOfVolume
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     DateSelector,
     SelectSelector,
     SelectSelectorConfig,
@@ -69,11 +70,18 @@ from .dsmr_reader_import import (
     DsmrReaderError,
     async_start_import,
 )
+from .usage_takeover import (
+    TakeoverPlan,
+    async_apply_takeover,
+    async_plan_takeover,
+    takeover_summary,
+)
 
 CONF_URL = "url"
 CONF_API_KEY = "api_key"
 CONF_FROM_DATE = "from_date"
 CONF_COST_MODE = "cost_mode"
+CONF_TAKEOVER = "takeover"
 
 # Tariff input: free-form box with 6 decimals. Most fields must be >= 0;
 # the tax reduction is entered as a negative amount, exactly as on the contract.
@@ -344,6 +352,8 @@ class EnergyContractOptionsFlow(OptionsFlow):
     def __init__(self) -> None:
         """Initialize the options flow."""
         self._tariffs: dict[str, float] = {}
+        self._new_sources: dict[str, Any] = {}
+        self._takeover: list[TakeoverPlan] = []
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -396,6 +406,12 @@ class EnergyContractOptionsFlow(OptionsFlow):
         if user_input is not None:
             errors = validate_sources(self.hass, user_input)
             if not errors:
+                self._new_sources = user_input
+                self._takeover = await async_plan_takeover(
+                    self.hass, self.config_entry, user_input
+                )
+                if self._takeover:
+                    return await self.async_step_sources_takeover()
                 return self.async_create_entry(
                     data={**self.config_entry.options, **user_input}
                 )
@@ -406,6 +422,25 @@ class EnergyContractOptionsFlow(OptionsFlow):
                 source_schema(), user_input or self.config_entry.options
             ),
             errors=errors,
+        )
+
+    async def async_step_sources_takeover(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer to copy the old sources' consumption into the history."""
+        if user_input is not None:
+            if user_input.get(CONF_TAKEOVER, True):
+                await async_apply_takeover(self.hass, self.config_entry, self._takeover)
+            return self.async_create_entry(
+                data={**self.config_entry.options, **self._new_sources}
+            )
+
+        return self.async_show_form(
+            step_id="sources_takeover",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_TAKEOVER, default=True): BooleanSelector()}
+            ),
+            description_placeholders={"summary": takeover_summary(self.hass, self._takeover)},
         )
 
     async def async_step_contract(

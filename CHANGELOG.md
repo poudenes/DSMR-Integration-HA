@@ -14,6 +14,17 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
+### Toegevoegd
+
+- Overstappen naar andere meters zonder gat in de verbruiksgeschiedenis. Kies je in
+  *Configureren → Bron wijzigen* een andere sensor, dan toont een extra stap per meter hoeveel
+  verbruik de oude sensor heeft sinds het einde van de geschiedenis, en neemt dat (standaard aan)
+  over tot het eerste uur van de nieuwe sensor. Daarna volgt een melding.
+- Een latere DSMR Reader-import herschrijft alleen het deel vóór de overname; de overgenomen uren
+  blijven staan.
+
 ## [0.5.3] - 2026-12-06
 
 ### Gewijzigd
@@ -197,7 +208,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.0...v0.5.1

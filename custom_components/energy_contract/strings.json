@@ -187,7 +187,7 @@
       },
       "sources": {
         "title": "Change source",
-        "description": "With a different sensor the first value becomes the new baseline; nothing is counted twice.",
+        "description": "With a different sensor the first value becomes the new baseline; nothing is counted twice. The old sensor's consumption can be taken over in the next step.",
         "data": {
           "source_elec_normal": "Electricity normal (meter reading)",
           "source_elec_low": "Electricity low (meter reading)",
@@ -197,6 +197,13 @@
           "source_elec_normal": "Cumulative normal-tariff reading in kWh.",
           "source_elec_low": "Cumulative low-tariff reading in kWh.",
           "source_gas": "Cumulative gas reading in m³."
+        }
+      },
+      "sources_takeover": {
+        "title": "Take over consumption",
+        "description": "You are choosing another source. The consumption of the old source(s) that is not yet in the consumption history can be taken over, so the cards show no gap:\n\n{summary}\n\nOnly these hours are added; nothing is counted twice.",
+        "data": {
+          "takeover": "Take over the consumption of the old sources"
         }
       },
       "contract": {

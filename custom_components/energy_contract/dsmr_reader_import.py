@@ -19,7 +19,8 @@ Consumption (kWh normal/low, m³ gas) goes into external statistics of the
 integration (``energy_contract:<contract>_verbruik_*``), up to the first hour
 the current meter entity has statistics of its own. They are cleared and
 rewritten on every run, so re-running is idempotent; the card adds them to the
-meter's own statistics.
+meter's own statistics. Hours taken over from an old source sensor (see
+usage_takeover) are kept: the import only rewrites the part before them.
 
 The API key is only used for the requests: it is never stored or logged.
 """
@@ -453,12 +454,16 @@ async def async_run_import(
             minute=0, second=0, microsecond=0
         )
 
-    # Consumption: up to the first hour the current meter has statistics of its own.
+    # Consumption: up to the first hour the current meter has statistics of its own,
+    # or up to the hours taken over from an old source (those are kept).
     now_hour = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    takeover = {m: _parse_dt(v) for m, v in bookkeeping.get("takeover", {}).items()}
     usage_boundaries: dict[str, datetime] = {}
     for meter in METER_KEYS:
         if source := entry.options.get(USAGE_METERS[meter][0]):
             usage_boundaries[meter] = await _first_own_hour(hass, {source}) or now_hour
+            if meter in takeover:
+                usage_boundaries[meter] = min(usage_boundaries[meter], takeover[meter])
     fetch_until = max([boundary, *usage_boundaries.values()])
 
     client = DsmrReaderClient(async_get_clientsession(hass), url, api_key)
@@ -503,9 +508,11 @@ async def async_run_import(
         applied[statistic_id] = imported_sum
         await recorder.async_block_till_done()
 
-    plan.usage = await _async_import_usage(hass, entry, hour_rows, day_rows, usage_boundaries)
+    plan.usage = await _async_import_usage(
+        hass, entry, hour_rows, day_rows, usage_boundaries, takeover
+    )
 
-    await store.async_save({"boundary": boundary.isoformat(), "applied": applied})
+    await store.async_save({**bookkeeping, "boundary": boundary.isoformat(), "applied": applied})
     _LOGGER.info(
         "%s: imported %d hours (%s – %s), %.2f EUR, mode %s",
         entry.title,
@@ -524,41 +531,83 @@ def history_statistic_ids(entry: ConfigEntry) -> list[str]:
     return [history_statistic_id(slug, meter) for meter in METER_KEYS]
 
 
+def history_metadata(entry: ConfigEntry, meter: str) -> dict[str, Any]:
+    """StatisticMetaData of one consumption history statistic."""
+    from homeassistant.components.recorder.models import StatisticMeanType  # noqa: PLC0415
+
+    _source, _field, unit, unit_class, object_id = USAGE_METERS[meter]
+    return {
+        "has_sum": True,
+        "mean_type": StatisticMeanType.NONE,
+        "name": f"{entry.title} {object_id.replace('_', ' ')}",
+        "source": DOMAIN,
+        "statistic_id": history_statistic_id(entry.unique_id or entry.title, meter),
+        "unit_class": unit_class,
+        "unit_of_measurement": unit,
+    }
+
+
+async def _hourly_changes(
+    hass: HomeAssistant, statistic_id: str, start: datetime, end: datetime | None
+) -> list[tuple[datetime, float]]:
+    """Hourly consumption (kWh / m³) of a statistic between start and end."""
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+
+    rows = await get_instance(hass).async_add_executor_job(
+        statistics_during_period,
+        hass,
+        start,
+        end,
+        {statistic_id},
+        "hour",
+        {"energy": "kWh", "volume": "m³"},
+        {"change"},
+    )
+    return [
+        (
+            dt_util.utc_from_timestamp(r["start"]) if isinstance(r["start"], (int, float)) else r["start"],
+            max(float(r.get("change") or 0.0), 0.0),
+        )
+        for r in rows.get(statistic_id, [])
+    ]
+
+
 async def _async_import_usage(
     hass: HomeAssistant,
     entry: ConfigEntry,
     hour_rows: list[dict[str, Any]],
     day_rows: list[dict[str, Any]],
     boundaries: dict[str, datetime],
+    takeover: Mapping[str, datetime] | None = None,
 ) -> dict[str, float]:
     """Rewrite the consumption history statistics; returns the total per meter."""
     from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-    from homeassistant.components.recorder.models import StatisticMeanType  # noqa: PLC0415
     from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
         async_add_external_statistics,
     )
+
+    # Hours taken over from an old source are kept as they are.
+    slug = entry.unique_id or entry.title
+    kept: dict[str, list[tuple[datetime, float]]] = {}
+    for meter, start in (takeover or {}).items():
+        kept[meter] = await _hourly_changes(hass, history_statistic_id(slug, meter), start, None)
 
     recorder = get_instance(hass)
     recorder.async_clear_statistics(history_statistic_ids(entry))
     await recorder.async_block_till_done()
 
-    slug = entry.unique_id or entry.title
     totals: dict[str, float] = {}
-    for meter, boundary in boundaries.items():
-        _source, field_name, unit, unit_class, object_id = USAGE_METERS[meter]
-        rows = usage_statistic_rows(build_hourly_usage(hour_rows, day_rows, field_name, boundary))
+    for meter in METER_KEYS:
+        field_name = USAGE_METERS[meter][1]
+        points: list[tuple[datetime, float]] = []
+        if meter in boundaries:
+            points = build_hourly_usage(hour_rows, day_rows, field_name, boundaries[meter])
+        points += kept.get(meter, [])
+        rows = usage_statistic_rows(points)
         if not rows:
             continue
-        metadata = {
-            "has_sum": True,
-            "mean_type": StatisticMeanType.NONE,
-            "name": f"{entry.title} {object_id.replace('_', ' ')}",
-            "source": DOMAIN,
-            "statistic_id": history_statistic_id(slug, meter),
-            "unit_class": unit_class,
-            "unit_of_measurement": unit,
-        }
-        async_add_external_statistics(hass, metadata, rows)  # type: ignore[arg-type]
+        async_add_external_statistics(hass, history_metadata(entry, meter), rows)  # type: ignore[arg-type]
         totals[meter] = rows[-1]["sum"]
     await recorder.async_block_till_done()
     return totals

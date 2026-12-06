@@ -82,6 +82,24 @@ energy: electricity
 accent_color: rgb(77, 34, 179)
 ```
 
+## Overstappen naar andere meters
+
+Stap je over op andere sensoren (bijvoorbeeld van DSMR Reader naar de integratie DSMR Slimme
+Meter), kies dan de nieuwe meterstanden in *Configureren → Bron wijzigen*. De integratie ziet
+welke bronnen veranderen en biedt aan het verbruik van de oude sensoren over te nemen: van het
+einde van de verbruiksgeschiedenis tot het eerste uur van de nieuwe sensor. Zo tonen de cards
+geen gat, ook als DSMR Reader daarna verdwijnt. De kosten lopen gewoon door.
+
+Volgorde bij een overstap van DSMR Reader:
+
+1. Stop de DSMR Reader-app (die gebruikt de P1-poort).
+2. Voeg DSMR Slimme Meter toe op dezelfde poort.
+3. Kies in *Bron wijzigen* de nieuwe meterstanden (tarief 1, tarief 2, gas) en laat
+   *Verbruik van de oude bronnen overnemen* aan.
+4. Kies in de live-card de nieuwe vermogenssensor en pas het energiedashboard aan.
+
+Een latere DSMR Reader-import laat de overgenomen uren staan.
+
 ## Versies
 
 Versienummers volgen [Semantic Versioning](https://semver.org/lang/nl/); zie [CHANGELOG.md](CHANGELOG.md).

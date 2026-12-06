@@ -187,7 +187,7 @@
       },
       "sources": {
         "title": "Bron wijzigen",
-        "description": "Bij een andere sensor wordt de eerste waarde de nieuwe basis; er wordt niets dubbel geteld.",
+        "description": "Bij een andere sensor wordt de eerste waarde de nieuwe basis; er wordt niets dubbel geteld. Het verbruik van de oude sensor kun je in de volgende stap overnemen.",
         "data": {
           "source_elec_normal": "Stroom normaal (meterstand)",
           "source_elec_low": "Stroom dal (meterstand)",
@@ -197,6 +197,13 @@
           "source_elec_normal": "Cumulatieve meterstand normaaltarief in kWh.",
           "source_elec_low": "Cumulatieve meterstand daltarief in kWh.",
           "source_gas": "Cumulatieve gasmeterstand in m³."
+        }
+      },
+      "sources_takeover": {
+        "title": "Verbruik overnemen",
+        "description": "Je kiest een andere bron. Het verbruik van de oude bron(nen) dat nog niet in de verbruiksgeschiedenis staat, kan worden overgenomen, zodat de cards geen gat tonen:\n\n{summary}\n\nAlleen deze uren worden toegevoegd; er wordt niets dubbel geteld.",
+        "data": {
+          "takeover": "Verbruik van de oude bronnen overnemen"
         }
       },
       "contract": {
