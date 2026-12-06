@@ -62,9 +62,10 @@ GAS_TARIFF_KEYS: Final = (
 
 TARIFF_KEYS: Final = ELEC_TARIFF_KEYS + GAS_TARIFF_KEYS
 
-# Tariff input precision
+# Tariff input precision. HA's NumberSelector rejects steps below 0.001, so
+# the input accepts any value and is rounded to TARIFF_DECIMALS on save.
 TARIFF_DECIMALS: Final = 6
-TARIFF_STEP: Final = 0.000001
+TARIFF_STEP: Final = "any"
 
 # Sanity limits for a single meter update (protects against bogus first values)
 MAX_DELTA_KWH: Final = 50.0
