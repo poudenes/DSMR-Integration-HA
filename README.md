@@ -22,8 +22,8 @@ type: custom:energy-contract-card
 entry: 3_jaar_zeker      # begin van de entity-id's van je contract
 period: month            # day | month | year
 show_breakdown: true     # verdeling stroom / gas / vast
-show_forecast: true      # verwachting deze maand en dit jaar
-show_months: true        # staafjes per maand, dit jaar naast vorig jaar
+show_forecast: true      # verwachting voor de gekozen periode
+show_months: true        # grafiek per uur, dag of maand, naast vorig jaar
 show_tariffs: true       # lopende tarieven en resterende contractdagen
 ```
 

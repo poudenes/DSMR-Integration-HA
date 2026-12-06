@@ -14,6 +14,17 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-06
+
+### Gewijzigd
+
+- Card: de grafiek en de verwachting wisselen nu mee met Dag / Maand / Jaar:
+  - **Dag**: kosten per uur (stroom + gas) van vandaag naast dezelfde dag vorig jaar, en de
+    verwachting voor vandaag;
+  - **Maand**: kosten per dag van deze maand naast dezelfde maand vorig jaar, en de
+    verwachting voor deze maand;
+  - **Jaar**: kosten per maand naast vorig jaar, en de verwachting voor dit jaar.
+
 ## [0.3.0] - 2026-12-06
 
 ### Toegevoegd
@@ -105,7 +116,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.0...v0.2.1
