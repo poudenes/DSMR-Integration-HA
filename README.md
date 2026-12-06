@@ -66,6 +66,21 @@ range: 1                 # 1 | 6 | 24 uur
 De live-card voor stroom gebruikt de geschiedenis van de vermogenssensor; die moet dus door de
 recorder worden bewaard.
 
+### Accentkleur
+
+Elke card (ook de hoofdcard) heeft de optie `accent_color`: elke CSS-kleur, bijvoorbeeld
+`"rgb(77, 34, 179)"`, `"#FF7A59"` of `var(--primary-color)`. Die kleurt de staven en lijnen,
+de actieve tab, de gekozen dag in de kalender en de laad-indicator. Zonder deze optie gebruiken
+de cards de energiekleuren van je thema (stroom blauw, gas rood). De verdeling stroom / gas / vast
+in de hoofdcard houdt altijd die energiekleuren.
+
+```yaml
+type: custom:energy-contract-archive-card
+entry: 3_jaar_zeker
+energy: electricity
+accent_color: rgb(77, 34, 179)
+```
+
 ## Versies
 
 Versienummers volgen [Semantic Versioning](https://semver.org/lang/nl/); zie [CHANGELOG.md](CHANGELOG.md).

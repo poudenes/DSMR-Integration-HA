@@ -36,6 +36,15 @@ def test_card_file_present_and_version_matches_manifest() -> None:
         assert f'"energy-contract-{tag}-card"' in card
 
 
+
+def test_cards_support_accent_color() -> None:
+    """Every card offers accent_color in its editor and applies it to ha-card."""
+    card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
+    assert 'name: "accent_color"' in card
+    assert card.count("${accentStyle(") == 3
+    assert "editor_accent_color" in card
+
+
 async def test_card_registered_once(hass: HomeAssistant) -> None:
     """With http and frontend running the card is served and added to dashboards."""
     hass.http = MagicMock()

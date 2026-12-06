@@ -14,6 +14,14 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-06
+
+### Toegevoegd
+
+- Optie `accent_color` voor alle cards, ook in de visuele editor (bv. `rgb(77, 34, 179)`,
+  `#FF7A59` of `var(--primary-color)`). Kleurt staven, lijnen, de actieve tab, de gekozen dag in
+  de kalender en de laad-indicator. Zonder de optie blijven de energiekleuren van het thema.
+
 ## [0.5.1] - 2026-12-06
 
 ### Toegevoegd
@@ -182,7 +190,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.2...v0.4.0

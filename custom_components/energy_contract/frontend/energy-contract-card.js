@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.5.1";
+const CARD_VERSION = "0.5.2";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -47,6 +47,7 @@ const STRINGS = {
     editor_show_forecast: "Verwachting tonen",
     editor_show_months: "Grafiek tonen",
     editor_show_tariffs: "Tarieven en contract tonen",
+    editor_accent_color: "Accentkleur (CSS, optioneel)",
     card_description: "Kosten, verwachting en maandvergelijking van je energiecontract.",
   },
   en: {
@@ -81,6 +82,7 @@ const STRINGS = {
     editor_show_forecast: "Show forecast",
     editor_show_months: "Show chart",
     editor_show_tariffs: "Show tariffs and contract",
+    editor_accent_color: "Accent colour (CSS, optional)",
     card_description: "Costs, forecast and monthly comparison of your energy contract.",
   },
 };
@@ -103,6 +105,18 @@ function t(hass, key, vars = {}) {
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
+
+// Optional accent_color: any CSS colour, or [r, g, b]. Returns a style attribute for ha-card.
+function accentStyle(config) {
+  let value = config?.accent_color;
+  if (Array.isArray(value) && value.length === 3) value = `rgb(${value.map(Number).join(", ")})`;
+  if (typeof value !== "string" || !value.trim()) return "";
+  value = value.trim();
+  if (window.CSS?.supports && !CSS.supports("color", value)) return "";
+  return ` style="--ec-accent: ${esc(value)}"`;
+}
+
+const ACCENT_SCHEMA = { name: "accent_color", selector: { text: {} } };
 
 function locale(hass) {
   return hass?.locale?.language || hass?.language || "nl";
@@ -519,7 +533,7 @@ class EnergyContractCard extends HTMLElement {
 
     if (!prefix || !hass.states[this._eid("kosten_totaal_deze_maand")]) {
       const message = prefix ? t(hass, "not_found", { entry: esc(prefix) }) : t(hass, "no_contracts");
-      this.shadowRoot.innerHTML = `${STYLE}<ha-card><div class="content"><div class="notice">${message}</div></div></ha-card>`;
+      this.shadowRoot.innerHTML = `${STYLE}<ha-card${accentStyle(c)}><div class="content"><div class="notice">${message}</div></div></ha-card>`;
       return;
     }
 
@@ -551,7 +565,7 @@ class EnergyContractCard extends HTMLElement {
       .map((period) => `<button class="tab ${period === this._period ? "active" : ""}" data-period="${period}">${t(hass, period)}</button>`)
       .join("");
 
-    let html = `${STYLE}<ha-card><div class="content">
+    let html = `${STYLE}<ha-card${accentStyle(c)}><div class="content">
       <div class="header">
         <span class="name"><ha-icon icon="mdi:lightning-bolt"></ha-icon>${esc(contractLabel(hass, prefix))}</span>
         <span class="tabs">${tabs}</span>
@@ -824,7 +838,7 @@ class EnergyContractCard extends HTMLElement {
 }
 
 const STYLE = `<style>
-  ha-card { overflow: hidden; }
+  ha-card { overflow: hidden; --accent: var(--ec-accent, var(--primary-color)); --chart: var(--ec-accent, var(--energy-grid-consumption-color, #488fc2)); }
   .content { padding: 16px; color: var(--primary-text-color); }
   .notice { color: var(--secondary-text-color); font-size: 14px; }
   .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -833,7 +847,7 @@ const STYLE = `<style>
   .tabs { display: flex; gap: 2px; flex-shrink: 0; }
   .tab { font: inherit; font-size: 12px; border: none; background: none; color: var(--secondary-text-color);
     padding: 4px 10px; border-radius: 12px; cursor: pointer; }
-  .tab.active { background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.15); color: var(--primary-color); }
+  .tab.active { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
   .label { margin-top: 12px; font-size: 13px; color: var(--secondary-text-color); }
   .total-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
   .total { font-size: 32px; font-weight: 500; line-height: 1.3; }
@@ -847,8 +861,8 @@ const STYLE = `<style>
   .legend-item { display: inline-flex; align-items: center; gap: 5px; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 4px 0 10px; }
   .legend .dot { margin: 0; }
-  .dot.cur { background: var(--energy-grid-consumption-color, #488fc2); }
-  .dot.prev { background: var(--energy-grid-consumption-color, #488fc2); opacity: 0.35; }
+  .dot.cur { background: var(--chart); }
+  .dot.prev { background: var(--chart); opacity: 0.35; }
   .tile { background: var(--secondary-background-color); border-radius: 8px; padding: 10px 12px; margin: 14px 0; }
   .tile-label { font-size: 12px; color: var(--secondary-text-color); }
   .tile-value { font-size: 20px; font-weight: 500; }
@@ -871,9 +885,9 @@ const STYLE = `<style>
   .tip-legend { min-width: 52px; }
   .tip-muted { font-style: italic; }
   .chart text { font-size: 10px; fill: var(--secondary-text-color); }
-  .bar-cur { fill: var(--energy-grid-consumption-color, #488fc2); }
-  .bar-prev { fill: var(--energy-grid-consumption-color, #488fc2); fill-opacity: 0.35; }
-  .bar-forecast { fill: none; stroke: var(--energy-grid-consumption-color, #488fc2); stroke-dasharray: 3 2; stroke-width: 1; }
+  .bar-cur { fill: var(--chart); }
+  .bar-prev { fill: var(--chart); fill-opacity: 0.35; }
+  .bar-forecast { fill: none; stroke: var(--chart); stroke-dasharray: 3 2; stroke-width: 1; }
   .footer { border-top: 1px solid var(--divider-color); margin-top: 12px; padding-top: 10px; display: flex;
     justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--secondary-text-color); }
   .warning { color: var(--warning-color, #ffa600); font-weight: 500; }
@@ -934,6 +948,7 @@ class EnergyContractCardEditor extends HTMLElement {
       { name: "show_forecast", selector: { boolean: {} } },
       { name: "show_months", selector: { boolean: {} } },
       { name: "show_tariffs", selector: { boolean: {} } },
+      ACCENT_SCHEMA,
     ];
     this._form.data = {
       period: "month",
@@ -1315,7 +1330,7 @@ class ContractCardBase extends HTMLElement {
 
   static getConfigElement() {
     const editor = document.createElement("energy-contract-simple-editor");
-    editor.schemaFor = (hass) => this.editorSchema(hass);
+    editor.schemaFor = (hass) => [...this.editorSchema(hass), ACCENT_SCHEMA];
     editor.defaults = { energy: "electricity", ...this.defaults };
     return editor;
   }
@@ -1531,7 +1546,7 @@ class ContractCardBase extends HTMLElement {
     const missing = this._missing();
     const body = missing ? `<div class="notice">${missing}</div>` : this._body();
     const loading = this._loading && this._data ? "is-loading" : "";
-    this.shadowRoot.innerHTML = `${STYLE}${EXTRA_STYLE}<ha-card class="${this._gas ? "gas" : "electricity"}"><div class="content ${loading}">${body}</div></ha-card>`;
+    this.shadowRoot.innerHTML = `${STYLE}${EXTRA_STYLE}<ha-card class="${this._gas ? "gas" : "electricity"}"${accentStyle(this._config)}><div class="content ${loading}">${body}</div></ha-card>`;
     if (missing) return;
     this._afterRender();
     this._bindPicker();
@@ -2350,8 +2365,8 @@ class EnergyContractSimpleEditor extends HTMLElement {
 }
 
 const EXTRA_STYLE = `<style>
-  ha-card { --series: var(--energy-grid-consumption-color, #488fc2); }
-  ha-card.gas { --series: var(--energy-gas-color, #8e021b); }
+  ha-card { --series: var(--ec-accent, var(--energy-grid-consumption-color, #488fc2)); }
+  ha-card.gas { --series: var(--ec-accent, var(--energy-gas-color, #8e021b)); }
   .s-main { fill: var(--series); background: var(--series); }
   .s-low { fill: var(--series); fill-opacity: 0.5; background: color-mix(in srgb, var(--series) 50%, transparent); }
   .s-prev { fill: var(--series); fill-opacity: 0.45; background: color-mix(in srgb, var(--series) 45%, transparent); }
@@ -2379,11 +2394,11 @@ const EXTRA_STYLE = `<style>
     padding: 7px 0; border-radius: 8px; }
   .cell:not(:disabled):hover { background: var(--secondary-background-color); }
   .cell.today { box-shadow: inset 0 0 0 1px var(--divider-color); }
-  .cell.selected { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .cell.selected { background: var(--accent); color: var(--text-primary-color, #fff); }
   .cell:disabled { color: var(--disabled-text-color, #bdbdbd); cursor: default; }
   .is-loading .summary, .is-loading .compare-table, .is-loading .chart-wrap, .is-loading .chart-head { opacity: 0.45; transition: opacity 0.2s; }
   .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--divider-color);
-    border-top-color: var(--primary-color); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .nav-btn { font: inherit; font-size: 18px; line-height: 1; border: none; background: none; color: var(--primary-text-color);
     cursor: pointer; padding: 2px 10px; border-radius: 12px; }
@@ -2391,7 +2406,7 @@ const EXTRA_STYLE = `<style>
   .nav-btn:not(:disabled):hover, .link:hover { background: var(--secondary-background-color); }
   .nav-title { display: inline-flex; align-items: center; font-size: 13px; color: var(--secondary-text-color); min-width: 80px; }
   .nav-title .dot { margin: 0 6px 0 0; }
-  .link { font: inherit; font-size: 12px; border: none; background: none; color: var(--primary-color); cursor: pointer;
+  .link { font: inherit; font-size: 12px; border: none; background: none; color: var(--accent); cursor: pointer;
     padding: 4px 8px; border-radius: 12px; }
   .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 4px; }
   .summary .label { margin-top: 0; }
