@@ -14,6 +14,22 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-06
+
+### Toegevoegd
+
+- Optie `show_fixed` voor Archief, Vergelijken, Trend en Live (ook in de visuele editor): toont
+  de vaste kosten (stroom en gas samen) naast de verbruikskosten.
+  - Archief: onder de kosten "+ vast € … = € …", en de vaste kosten in de tooltip.
+  - Vergelijken: extra regels Vaste kosten en Totaal, met verschil.
+  - Trend: kosten per dag, plus vast en het totaal.
+  - Live: onder de kosten van vandaag "+ vast € … = € …".
+
+### Gewijzigd
+
+- Vergelijken: het verschil staat op twee vaste regels (bedrag, daaronder het percentage), zodat
+  alle regels en de stroom- en gascard even hoog zijn.
+
 ## [0.6.3] - 2026-12-06
 
 ### Gewijzigd
@@ -239,7 +255,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.0...v0.6.1

@@ -66,6 +66,20 @@ range: 1                 # 1 | 6 | 24 uur
 De live-card voor stroom gebruikt de geschiedenis van de vermogenssensor; die moet dus door de
 recorder worden bewaard.
 
+### Vaste kosten
+
+Archief, Vergelijken, Trend en Live tonen standaard alleen de verbruikskosten van stroom of gas.
+Met `show_fixed: true` komen de vaste kosten (vaste leveringskosten, netbeheer, min de
+vermindering energiebelasting) erbij, met het totaal. Dat zijn de vaste kosten van stroom en gas
+samen: tel een stroom- en een gascard dus niet bij elkaar op.
+
+```yaml
+type: custom:energy-contract-archive-card
+entry: 3_jaar_zeker
+energy: electricity
+show_fixed: true
+```
+
 ### Accentkleur
 
 Elke card (ook de hoofdcard) heeft de optie `accent_color`: elke CSS-kleur, bijvoorbeeld

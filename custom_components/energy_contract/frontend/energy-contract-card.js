@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.3";
+const CARD_VERSION = "0.6.4";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1004,6 +1004,10 @@ Object.assign(STRINGS.nl, {
   no_gas_stats: "Nog geen statistieken van {entity} in deze periode. Staat de sensor in de recorder? Na een herstart duurt het tot 5 minuten.",
   back_to_today: "Vandaag",
   editor_energy: "Energie",
+  editor_show_fixed: "Vaste kosten tonen (stroom en gas samen)",
+  fixed_costs: "Vaste kosten",
+  fixed_short: "vast",
+  cost_per_day: "Kosten per dag",
   editor_level: "Standaardniveau",
   editor_range: "Standaardperiode",
   editor_power_entity: "Vermogenssensor (W of kW)",
@@ -1051,6 +1055,10 @@ Object.assign(STRINGS.en, {
   no_gas_stats: "No statistics for {entity} in this period yet. Is the sensor recorded? After a restart this takes up to 5 minutes.",
   back_to_today: "Today",
   editor_energy: "Energy",
+  editor_show_fixed: "Show fixed costs (electricity and gas together)",
+  fixed_costs: "Fixed costs",
+  fixed_short: "fixed",
+  cost_per_day: "Cost per day",
   editor_level: "Default level",
   editor_range: "Default range",
   editor_power_entity: "Power sensor (W or kW)",
@@ -1362,7 +1370,20 @@ class ContractCardBase extends HTMLElement {
           },
         },
       },
+      { name: "show_fixed", selector: { boolean: {} } },
     ];
+  }
+
+  // Fixed costs (electricity and gas together) next to the usage costs, when enabled.
+  get _showFixed() {
+    return Boolean(this._config?.show_fixed);
+  }
+
+  // "+ fixed € 15,00 = € 61,23"
+  _fixedLine(cost, fixed) {
+    const hass = this._hass;
+    if (fixed === null || fixed === undefined) return "";
+    return `+ ${t(hass, "fixed_short")} ${money(hass, fixed)} = ${money(hass, (cost || 0) + fixed)}`;
   }
 
   constructor() {
@@ -1448,7 +1469,8 @@ class ContractCardBase extends HTMLElement {
 
   async _frameData(frame) {
     const series = this._series();
-    const ids = [...series.usage.flatMap((s) => s.ids), ...series.cost];
+    const fixedIds = [this._eid("kosten_vast_vandaag")];
+    const ids = [...series.usage.flatMap((s) => s.ids), ...series.cost, ...fixedIds];
     const result = await this._statistics(frame.start, frame.end, ids, frame.period);
     const usage = series.usage.map((s) => ({ ...s, values: bucketize(result, s.ids, frame) }));
     return {
@@ -1457,6 +1479,7 @@ class ContractCardBase extends HTMLElement {
       usage,
       total: addArrays(usage.map((s) => s.values)),
       cost: bucketize(result, series.cost, frame),
+      fixed: bucketize(result, fixedIds, frame),
     };
   }
 
@@ -1830,7 +1853,9 @@ class EnergyContractArchiveCard extends ContractCardBase {
     }
     html += `<div class="summary">
       <div><div class="label">${t(hass, "usage")}</div><div class="big">${usageText(hass, totalUsage, d.unit)}</div><div class="sub">${esc(parts)}</div></div>
-      <div><div class="label">${t(hass, "cost")}</div><div class="big">${money(hass, totalCost)}</div></div>
+      <div><div class="label">${t(hass, "cost")}</div><div class="big">${money(hass, totalCost)}</div>${
+        this._showFixed ? `<div class="sub">${this._fixedLine(totalCost, sumOf(d.fixed || []))}</div>` : ""
+      }</div>
     </div>`;
     if (totalUsage === null && totalCost === null) return html + `<div class="notice">${t(hass, "no_data")}</div>`;
 
@@ -1863,6 +1888,7 @@ class EnergyContractArchiveCard extends ContractCardBase {
       const rows = d.usage.length > 1 ? d.usage.map((s) => [s.label, usageText(hass, s.values[i], d.unit), s.cls]) : [];
       rows.push([t(hass, "total"), usageText(hass, d.total[i], d.unit), d.usage.length > 1 ? "" : "s-main"]);
       rows.push([t(hass, "cost"), d.cost[i] === null ? "–" : money(hass, d.cost[i]), ""]);
+      if (this._showFixed && d.fixed && d.fixed[i] !== null) rows.push([t(hass, "fixed_costs"), money(hass, d.fixed[i]), ""]);
       return `<div class="tip-title">${esc(d.frame.tip(i))}</div>${tipRows(rows)}`;
     });
   }
@@ -1935,7 +1961,9 @@ class EnergyContractCompareCard extends ContractCardBase {
     const ub = sumOf(b.total);
     const ca = sumOf(a.cost);
     const cb = sumOf(b.cost);
-    const diff = (x, y, fmt) => (x === null || y === null ? "–" : `${x - y > 0 ? "+" : ""}${fmt(x - y)} (${pctText(hass, x, y)})`);
+    // Amount and percentage on two fixed lines, so every row has the same height.
+    const diff = (x, y, fmt) =>
+      x === null || y === null ? "–" : `${x - y > 0 ? "+" : ""}${fmt(x - y)}<br><span class="pct">${pctText(hass, x, y)}</span>`;
     const cls = (x, y) => (x === null || y === null ? "" : x <= y ? "down" : "up");
     html += `<table class="compare-table">
       <tr><th></th><th><span class="dot s-main"></span>${esc(sa.label)}</th><th><span class="dot s-prev"></span>${esc(sb.label)}</th><th>${t(hass, "difference")}</th></tr>
@@ -1943,6 +1971,7 @@ class EnergyContractCompareCard extends ContractCardBase {
         <td class="${cls(ua, ub)}">${diff(ua, ub, (v) => usageText(hass, v, a.unit))}</td></tr>
       <tr><td>${t(hass, "cost")}</td><td>${money(hass, ca)}</td><td>${money(hass, cb)}</td>
         <td class="${cls(ca, cb)}">${diff(ca, cb, (v) => money(hass, v))}</td></tr>
+      ${this._showFixed ? this._fixedRows(a, b, ca, cb, diff, cls) : ""}
     </table>`;
 
     const n = Math.max(sa.n, sb.n);
@@ -1987,6 +2016,19 @@ class EnergyContractCompareCard extends ContractCardBase {
   }
 }
 
+// Fixed costs and total (usage + fixed) rows for the compare table.
+EnergyContractCompareCard.prototype._fixedRows = function (a, b, ca, cb, diff, cls) {
+  const hass = this._hass;
+  const fa = sumOf(a.fixed || []);
+  const fb = sumOf(b.fixed || []);
+  const total = (c, f) => (c === null && f === null ? null : (c || 0) + (f || 0));
+  const [ta, tb] = [total(ca, fa), total(cb, fb)];
+  return `<tr><td>${t(hass, "fixed_costs")}</td><td>${money(hass, fa)}</td><td>${money(hass, fb)}</td>
+      <td class="${cls(fa, fb)}">${diff(fa, fb, (v) => money(hass, v))}</td></tr>
+    <tr class="sum-row"><td>${t(hass, "total")}</td><td>${money(hass, ta)}</td><td>${money(hass, tb)}</td>
+      <td class="${cls(ta, tb)}">${diff(ta, tb, (v) => money(hass, v))}</td></tr>`;
+};
+
 // --- Trend -----------------------------------------------------------------
 
 const TREND_RANGES = [7, 30, 365];
@@ -2010,7 +2052,7 @@ class EnergyContractTrendCard extends ContractCardBase {
   }
 
   _dataKey() {
-    return [this._prefix, this._config.energy, this._range, dayKey(new Date())].join("|");
+    return [this._prefix, this._config.energy, this._range, dayKey(new Date()), this._showFixed].join("|");
   }
 
   async _fetch() {
@@ -2048,7 +2090,15 @@ class EnergyContractTrendCard extends ContractCardBase {
         perDay: perHour.reduce((a, v) => a + v, 0) / days.size,
       };
     };
-    return { unit: series.unit, now: profile(now), before: profile(before) };
+    let costs = null;
+    if (this._showFixed) {
+      const fixedId = this._eid("kosten_vast_vandaag");
+      const result = await this._statistics(start, end, [...series.cost, fixedId], "day");
+      const days = new Set((result[series.cost[0]] || []).map((row) => dayKey(rowStart(row))));
+      const total = (ids) => sumOf(ids.flatMap((id) => (result[id] || []).map((row) => row.change ?? 0)));
+      if (days.size) costs = { cost: (total(series.cost) || 0) / days.size, fixed: (total([fixedId]) || 0) / days.size };
+    }
+    return { unit: series.unit, now: profile(now), before: profile(before), costs };
   }
 
   _body() {
@@ -2066,6 +2116,11 @@ class EnergyContractTrendCard extends ContractCardBase {
         ${before ? `<div class="sub">${t(hass, "last_year_period")}: ${usageText(hass, before.perDay, unit)} (${pctText(hass, now.perDay, before.perDay)})</div>` : ""}</div>
       <div><div class="label">${t(hass, "peak_hour")}</div><div class="big">${pad2(peak)}:00</div>
         <div class="sub">${usageText(hass, now.hour[peak], unit)}</div></div>
+      ${
+        this._showFixed && this._data.costs
+          ? `<div class="wide sub">${t(hass, "cost_per_day")}: ${money(hass, this._data.costs.cost)} ${this._fixedLine(this._data.costs.cost, this._data.costs.fixed)}</div>`
+          : ""
+      }
     </div>`;
 
     const hourSeries = [{ points: now.hour.map((y, x) => ({ x, y })) }];
@@ -2235,13 +2290,16 @@ class EnergyContractLiveCard extends ContractCardBase {
     let html = this._header(t(hass, "live_title"), this._tabs(ranges, this._range, "range"));
     const costId = this._eid(this._gas ? "kosten_gas_vandaag" : "kosten_stroom_vandaag");
     const costToday = stateNumber(hass, costId);
+    const fixedSub = this._showFixed
+      ? `<div class="sub">${this._fixedLine(costToday, stateNumber(hass, this._eid("kosten_vast_vandaag")))}</div>`
+      : "";
     const status = this._status();
 
     if (this._gas) {
       const total = this._data && !this._data.error ? sumOf(this._data.slots.map((s) => s.value)) : null;
       html += `<div class="summary">
         <div><div class="label">${esc(t(hass, "in_range", { range: t(hass, "hours_n", { n: this._range }) }))}</div><div class="big">${usageText(hass, total, "m³")}</div></div>
-        <div class="clickable" data-entity="${costId}"><div class="label">${t(hass, "today_cost")}</div><div class="big">${money(hass, costToday)}</div></div>
+        <div class="clickable" data-entity="${costId}"><div class="label">${t(hass, "today_cost")}</div><div class="big">${money(hass, costToday)}</div>${fixedSub}</div>
       </div>`;
       if (status) return html + status;
       const { slots, step } = this._data;
@@ -2269,7 +2327,7 @@ class EnergyContractLiveCard extends ContractCardBase {
     const current = stateNumber(hass, entity);
     html += `<div class="summary">
       <div class="clickable" data-entity="${entity}"><div class="label">${t(hass, "now")}</div><div class="big">${current === null ? "–" : `${number(hass, current, unit === "W" ? 0 : 2)} ${esc(unit)}`}</div></div>
-      <div class="clickable" data-entity="${costId}"><div class="label">${t(hass, "today_cost")}</div><div class="big">${money(hass, costToday)}</div></div>
+      <div class="clickable" data-entity="${costId}"><div class="label">${t(hass, "today_cost")}</div><div class="big">${money(hass, costToday)}</div>${fixedSub}</div>
     </div>`;
     if (status) return html + status;
     const end = Date.now();
@@ -2437,6 +2495,10 @@ const EXTRA_STYLE = `<style>
   .summary .label { margin-top: 0; }
   .big { font-size: 24px; font-weight: 500; line-height: 1.3; }
   .sub { font-size: 12px; color: var(--secondary-text-color); }
+  .summary .wide { grid-column: 1 / -1; }
+  .compare-table .sum-row td { font-weight: 500; }
+  .compare-table td { white-space: nowrap; }
+  .compare-table .pct { font-size: 11px; }
   .compare-table { width: 100%; border-collapse: collapse; margin: 12px 0 4px; font-size: 13px; }
   .compare-table th { font-weight: 400; color: var(--secondary-text-color); text-align: right; padding: 4px; font-size: 12px; }
   .compare-table th:first-child, .compare-table td:first-child { text-align: left; }
