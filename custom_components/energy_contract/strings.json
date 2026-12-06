@@ -138,5 +138,140 @@
         "name": "Contract expiring"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Adjust energy contract",
+        "description": "What do you want to change?",
+        "menu_options": {
+          "tariffs": "Update tariffs",
+          "sources": "Change source",
+          "contract": "Contract details"
+        }
+      },
+      "tariffs": {
+        "title": "Electricity tariffs",
+        "description": "New tariffs apply **from the moment you save**; the past is not recalculated. All amounts incl. VAT.",
+        "data": {
+          "elec_delivery_normal": "Variable delivery cost normal (€/kWh)",
+          "elec_delivery_low": "Variable delivery cost low (€/kWh)",
+          "elec_tax": "Energy tax (€/kWh)",
+          "elec_ode": "Sustainable energy surcharge (€/kWh)",
+          "elec_fixed_month": "Fixed delivery cost (€/month)",
+          "elec_grid_day": "Grid operator cost (€/day)",
+          "elec_tax_reduction_day": "Energy tax reduction (€/day)"
+        },
+        "data_description": {
+          "elec_ode": "Enter 0 if it is not on your contract.",
+          "elec_tax_reduction_day": "Enter as a negative amount, as on the contract (e.g. -1.740245)."
+        }
+      },
+      "tariffs_gas": {
+        "title": "Gas tariffs",
+        "description": "New tariffs apply **from the moment you save**; the past is not recalculated. All amounts incl. VAT.",
+        "data": {
+          "gas_delivery": "Variable delivery cost (€/m³)",
+          "gas_tax": "Energy tax (€/m³)",
+          "gas_ode": "Sustainable energy surcharge (€/m³)",
+          "gas_fixed_month": "Fixed delivery cost (€/month)",
+          "gas_grid_day": "Grid operator cost (€/day)"
+        },
+        "data_description": {
+          "gas_ode": "Enter 0 if it is not on your contract."
+        }
+      },
+      "sources": {
+        "title": "Change source",
+        "description": "With a different sensor the first value becomes the new baseline; nothing is counted twice.",
+        "data": {
+          "source_elec_normal": "Electricity normal (meter reading)",
+          "source_elec_low": "Electricity low (meter reading)",
+          "source_gas": "Gas (meter reading)"
+        },
+        "data_description": {
+          "source_elec_normal": "Cumulative normal-tariff reading in kWh.",
+          "source_elec_low": "Cumulative low-tariff reading in kWh.",
+          "source_gas": "Cumulative gas reading in m³."
+        }
+      },
+      "contract": {
+        "title": "Contract details",
+        "description": "The name cannot be changed.",
+        "data": {
+          "supplier": "Supplier",
+          "start_date": "Start date",
+          "end_date": "End date"
+        },
+        "data_description": {
+          "end_date": "Optional. You get a notification 60 days before this date."
+        }
+      }
+    },
+    "error": {
+      "entity_not_found": "This sensor does not exist (anymore).",
+      "wrong_unit_energy": "This sensor does not use the unit kWh.",
+      "wrong_unit_gas": "This sensor does not use the unit m³.",
+      "not_numeric": "This sensor currently has no numeric value (unknown/unavailable).",
+      "same_source": "Normal and low must be different sensors.",
+      "end_before_start": "The end date must be after the start date.",
+      "invalid_name": "Enter a valid name.",
+      "already_configured": "A contract with this name already exists."
+    }
+  },
+  "issues": {
+    "tariff_update": {
+      "title": "{name}: update the tariffs for {year}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Electricity tariffs",
+            "description": "Check the tariffs of **{name}** (incl. VAT). They apply from the moment you save.",
+            "data": {
+              "elec_delivery_normal": "Variable delivery cost normal (€/kWh)",
+              "elec_delivery_low": "Variable delivery cost low (€/kWh)",
+              "elec_tax": "Energy tax (€/kWh)",
+              "elec_ode": "Sustainable energy surcharge (€/kWh)",
+              "elec_fixed_month": "Fixed delivery cost (€/month)",
+              "elec_grid_day": "Grid operator cost (€/day)",
+              "elec_tax_reduction_day": "Energy tax reduction (€/day)"
+            },
+            "data_description": {
+              "elec_ode": "Enter 0 if it is not on your contract.",
+              "elec_tax_reduction_day": "Enter as a negative amount, as on the contract (e.g. -1.740245)."
+            }
+          },
+          "gas": {
+            "title": "Gas tariffs",
+            "description": "Check the tariffs of **{name}** (incl. VAT). They apply from the moment you save.",
+            "data": {
+              "gas_delivery": "Variable delivery cost (€/m³)",
+              "gas_tax": "Energy tax (€/m³)",
+              "gas_ode": "Sustainable energy surcharge (€/m³)",
+              "gas_fixed_month": "Fixed delivery cost (€/month)",
+              "gas_grid_day": "Grid operator cost (€/day)"
+            },
+            "data_description": {
+              "gas_ode": "Enter 0 if it is not on your contract."
+            }
+          }
+        },
+        "abort": {
+          "entry_not_found": "This contract no longer exists."
+        }
+      }
+    },
+    "contract_expiring": {
+      "title": "{name}: contract ends on {end_date}",
+      "description": "The contract **{name}** ends on {end_date} ({days} days left). Time to arrange a new contract. After switching, add a new contract and update the end date."
+    },
+    "source_unavailable": {
+      "title": "{name}: source sensor has no value",
+      "description": "The source sensor `{entity_id}` has had no valid value since {since} (unknown/unavailable). Consumption is counted again once the sensor is back. Check the meter or choose another source via *Configure → Change source*."
+    },
+    "absurd_jump": {
+      "title": "{name}: implausible jump ignored",
+      "description": "`{entity_id}` jumped from {previous} to {reading} {unit} in a single update (more than {max} {unit}). This jump was **not** counted; {reading} is the new baseline. If this happens more often, check the source sensor."
+    }
   }
 }

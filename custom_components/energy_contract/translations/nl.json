@@ -138,5 +138,140 @@
         "name": "Contract loopt af"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Energiecontract aanpassen",
+        "description": "Wat wil je wijzigen?",
+        "menu_options": {
+          "tariffs": "Tarieven bijwerken",
+          "sources": "Bron wijzigen",
+          "contract": "Contractgegevens"
+        }
+      },
+      "tariffs": {
+        "title": "Tarieven stroom",
+        "description": "Nieuwe tarieven gelden **vanaf het moment van opslaan**; het verleden wordt niet herberekend. Alle bedragen incl. btw.",
+        "data": {
+          "elec_delivery_normal": "Variabele leveringskosten normaal (€/kWh)",
+          "elec_delivery_low": "Variabele leveringskosten dal (€/kWh)",
+          "elec_tax": "Energiebelasting (€/kWh)",
+          "elec_ode": "Opslag duurzame energie (€/kWh)",
+          "elec_fixed_month": "Vaste leveringskosten (€/maand)",
+          "elec_grid_day": "Netbeheerkosten (€/dag)",
+          "elec_tax_reduction_day": "Vermindering energiebelasting (€/dag)"
+        },
+        "data_description": {
+          "elec_ode": "Vul 0 in als dit niet op je contract staat.",
+          "elec_tax_reduction_day": "Negatief invoeren, zoals op het contract (bijv. -1,740245)."
+        }
+      },
+      "tariffs_gas": {
+        "title": "Tarieven gas",
+        "description": "Nieuwe tarieven gelden **vanaf het moment van opslaan**; het verleden wordt niet herberekend. Alle bedragen incl. btw.",
+        "data": {
+          "gas_delivery": "Variabele leveringskosten (€/m³)",
+          "gas_tax": "Energiebelasting (€/m³)",
+          "gas_ode": "Opslag duurzame energie (€/m³)",
+          "gas_fixed_month": "Vaste leveringskosten (€/maand)",
+          "gas_grid_day": "Netbeheerkosten (€/dag)"
+        },
+        "data_description": {
+          "gas_ode": "Vul 0 in als dit niet op je contract staat."
+        }
+      },
+      "sources": {
+        "title": "Bron wijzigen",
+        "description": "Bij een andere sensor wordt de eerste waarde de nieuwe basis; er wordt niets dubbel geteld.",
+        "data": {
+          "source_elec_normal": "Stroom normaal (meterstand)",
+          "source_elec_low": "Stroom dal (meterstand)",
+          "source_gas": "Gas (meterstand)"
+        },
+        "data_description": {
+          "source_elec_normal": "Cumulatieve meterstand normaaltarief in kWh.",
+          "source_elec_low": "Cumulatieve meterstand daltarief in kWh.",
+          "source_gas": "Cumulatieve gasmeterstand in m³."
+        }
+      },
+      "contract": {
+        "title": "Contractgegevens",
+        "description": "De naam kan niet worden gewijzigd.",
+        "data": {
+          "supplier": "Leverancier",
+          "start_date": "Ingangsdatum",
+          "end_date": "Einddatum"
+        },
+        "data_description": {
+          "end_date": "Optioneel. 60 dagen voor deze datum krijg je een melding."
+        }
+      }
+    },
+    "error": {
+      "entity_not_found": "Deze sensor bestaat niet (meer).",
+      "wrong_unit_energy": "Deze sensor heeft niet de eenheid kWh.",
+      "wrong_unit_gas": "Deze sensor heeft niet de eenheid m³.",
+      "not_numeric": "Deze sensor heeft nu geen numerieke waarde (unknown/unavailable).",
+      "same_source": "Normaal en dal moeten verschillende sensoren zijn.",
+      "end_before_start": "De einddatum moet na de ingangsdatum liggen.",
+      "invalid_name": "Vul een geldige naam in.",
+      "already_configured": "Er bestaat al een contract met deze naam."
+    }
+  },
+  "issues": {
+    "tariff_update": {
+      "title": "{name}: werk de tarieven voor {year} bij",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Tarieven stroom",
+            "description": "Controleer de tarieven van **{name}** (incl. btw). Ze gelden vanaf het moment van opslaan.",
+            "data": {
+              "elec_delivery_normal": "Variabele leveringskosten normaal (€/kWh)",
+              "elec_delivery_low": "Variabele leveringskosten dal (€/kWh)",
+              "elec_tax": "Energiebelasting (€/kWh)",
+              "elec_ode": "Opslag duurzame energie (€/kWh)",
+              "elec_fixed_month": "Vaste leveringskosten (€/maand)",
+              "elec_grid_day": "Netbeheerkosten (€/dag)",
+              "elec_tax_reduction_day": "Vermindering energiebelasting (€/dag)"
+            },
+            "data_description": {
+              "elec_ode": "Vul 0 in als dit niet op je contract staat.",
+              "elec_tax_reduction_day": "Negatief invoeren, zoals op het contract (bijv. -1,740245)."
+            }
+          },
+          "gas": {
+            "title": "Tarieven gas",
+            "description": "Controleer de tarieven van **{name}** (incl. btw). Ze gelden vanaf het moment van opslaan.",
+            "data": {
+              "gas_delivery": "Variabele leveringskosten (€/m³)",
+              "gas_tax": "Energiebelasting (€/m³)",
+              "gas_ode": "Opslag duurzame energie (€/m³)",
+              "gas_fixed_month": "Vaste leveringskosten (€/maand)",
+              "gas_grid_day": "Netbeheerkosten (€/dag)"
+            },
+            "data_description": {
+              "gas_ode": "Vul 0 in als dit niet op je contract staat."
+            }
+          }
+        },
+        "abort": {
+          "entry_not_found": "Dit contract bestaat niet meer."
+        }
+      }
+    },
+    "contract_expiring": {
+      "title": "{name}: contract loopt af op {end_date}",
+      "description": "Het contract **{name}** loopt af op {end_date} (nog {days} dagen). Tijd om een nieuw contract te regelen. Voeg na een overstap een nieuw contract toe en pas de einddatum aan."
+    },
+    "source_unavailable": {
+      "title": "{name}: bronsensor geeft geen waarde",
+      "description": "De bronsensor `{entity_id}` geeft sinds {since} geen geldige waarde (unknown/unavailable). Verbruik wordt pas weer geteld zodra de sensor terug is. Controleer de meter of kies een andere bron via *Configureren → Bron wijzigen*."
+    },
+    "absurd_jump": {
+      "title": "{name}: onwaarschijnlijke sprong genegeerd",
+      "description": "`{entity_id}` sprong van {previous} naar {reading} {unit} in één update (meer dan {max} {unit}). Deze sprong is **niet** meegeteld; {reading} is de nieuwe basis. Komt dit vaker voor, controleer dan de bronsensor."
+    }
   }
 }

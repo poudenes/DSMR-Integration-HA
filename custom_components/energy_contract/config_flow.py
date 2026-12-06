@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import date
+from collections.abc import Mapping
+from datetime import date, datetime
 from typing import Any
 
 import voluptuous as vol
 
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfEnergy, UnitOfVolume
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     DateSelector,
     EntitySelector,
@@ -20,7 +26,7 @@ from homeassistant.helpers.selector import (
     NumberSelectorMode,
     TextSelector,
 )
-from homeassistant.util import slugify
+from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
     CONF_ELEC_DELIVERY_LOW,
@@ -43,6 +49,7 @@ from .const import (
     CONF_START_DATE,
     CONF_SUPPLIER,
     CONF_TARIFF_HISTORY,
+    CONF_TARIFFS_CONFIRMED,
     DOMAIN,
     TARIFF_DECIMALS,
     TARIFF_KEYS,
@@ -178,6 +185,29 @@ def normalize_tariffs(user_input: dict[str, Any]) -> dict[str, float]:
     }
 
 
+def apply_tariff_update(
+    options: Mapping[str, Any], new_tariffs: Mapping[str, float], now: datetime
+) -> dict[str, Any]:
+    """Return new options with updated tariffs.
+
+    The change applies from ``now`` (no recalculation of the past). A history
+    line is only added when a value actually changed, but every save counts as
+    a confirmation (clears the 1 January repair).
+    """
+    updated = dict(options)
+    current = {key: options.get(key) for key in TARIFF_KEYS}
+    merged = {**current, **new_tariffs}
+    if merged != current:
+        updated.update(new_tariffs)
+        history = list(options.get(CONF_TARIFF_HISTORY, []))
+        history.append(
+            {"valid_from": now.isoformat(), "values": {k: merged[k] for k in TARIFF_KEYS}}
+        )
+        updated[CONF_TARIFF_HISTORY] = history
+    updated[CONF_TARIFFS_CONFIRMED] = now.isoformat()
+    return updated
+
+
 # ---------------------------------------------------------------------------
 # Config flow
 # ---------------------------------------------------------------------------
@@ -194,6 +224,12 @@ class EnergyContractConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
     MINOR_VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> EnergyContractOptionsFlow:
+        """Return the options flow."""
+        return EnergyContractOptionsFlow()
 
     def __init__(self) -> None:
         """Initialize the flow."""
@@ -265,6 +301,7 @@ class EnergyContractConfigFlow(ConfigFlow, domain=DOMAIN):
                         "values": {k: self._data[k] for k in TARIFF_KEYS},
                     }
                 ]
+                options[CONF_TARIFFS_CONFIRMED] = dt_util.now().isoformat()
                 return self.async_create_entry(
                     title=name, data={CONF_NAME: name}, options=options
                 )
@@ -272,5 +309,106 @@ class EnergyContractConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="contract",
             data_schema=self.add_suggested_values_to_schema(contract_schema(), user_input),
+            errors=errors,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Options flow
+# ---------------------------------------------------------------------------
+
+
+class EnergyContractOptionsFlow(OptionsFlow):
+    """Change tariffs, sources or contract details."""
+
+    def __init__(self) -> None:
+        """Initialize the options flow."""
+        self._tariffs: dict[str, float] = {}
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Menu: what do you want to change?"""
+        return self.async_show_menu(
+            step_id="init", menu_options=["tariffs", "sources", "contract"]
+        )
+
+    async def async_step_tariffs(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Electricity tariffs (pre-filled with the current values)."""
+        if user_input is not None:
+            self._tariffs.update(normalize_tariffs(user_input))
+            return await self.async_step_tariffs_gas()
+
+        return self.async_show_form(
+            step_id="tariffs",
+            data_schema=self.add_suggested_values_to_schema(
+                elec_schema(), self.config_entry.options
+            ),
+        )
+
+    async def async_step_tariffs_gas(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Gas tariffs, then save with a tariff history line."""
+        if user_input is not None:
+            self._tariffs.update(normalize_tariffs(user_input))
+            return self.async_create_entry(
+                data=apply_tariff_update(
+                    self.config_entry.options, self._tariffs, dt_util.now()
+                )
+            )
+
+        return self.async_show_form(
+            step_id="tariffs_gas",
+            data_schema=self.add_suggested_values_to_schema(
+                gas_schema(), self.config_entry.options
+            ),
+        )
+
+    async def async_step_sources(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the source meter sensors."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = validate_sources(self.hass, user_input)
+            if not errors:
+                return self.async_create_entry(
+                    data={**self.config_entry.options, **user_input}
+                )
+
+        return self.async_show_form(
+            step_id="sources",
+            data_schema=self.add_suggested_values_to_schema(
+                source_schema(), user_input or self.config_entry.options
+            ),
+            errors=errors,
+        )
+
+    async def async_step_contract(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change supplier and dates (the name is fixed)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = validate_contract_dates(user_input)
+            if not errors:
+                options = dict(self.config_entry.options)
+                options[CONF_START_DATE] = user_input[CONF_START_DATE]
+                for key in (CONF_SUPPLIER, CONF_END_DATE):
+                    if user_input.get(key):
+                        options[key] = user_input[key]
+                    else:
+                        options.pop(key, None)
+                return self.async_create_entry(data=options)
+
+        return self.async_show_form(
+            step_id="contract",
+            data_schema=self.add_suggested_values_to_schema(
+                contract_schema(include_name=False),
+                user_input or self.config_entry.options,
+            ),
             errors=errors,
         )

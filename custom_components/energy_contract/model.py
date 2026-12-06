@@ -231,6 +231,10 @@ class ContractState:
     readings: dict[str, float | None] = field(
         default_factory=lambda: dict.fromkeys(METER_KEYS)
     )
+    # Source entity_id per meter the readings belong to.
+    sources: dict[str, str | None] = field(
+        default_factory=lambda: dict.fromkeys(METER_KEYS)
+    )
     periods: dict[str, PeriodTotals] = field(default_factory=dict)
     # Last day whose fixed costs have been booked; None = never initialized.
     fixed_booked_through: date | None = None
@@ -278,10 +282,28 @@ class ContractState:
         """Manually reset one period (debug / service)."""
         self.periods[period].reset(period_start(period, today))
 
+    def set_sources(self, sources: Mapping[str, str]) -> list[str]:
+        """Record the source entity per meter.
+
+        When a meter's source changed (e.g. DSMR Reader -> native DSMR), its last
+        reading belongs to another sensor, so it is cleared and the next value
+        becomes the new baseline. Returns the meters whose source changed.
+        """
+        changed = [
+            meter
+            for meter, entity_id in sources.items()
+            if self.sources.get(meter) not in (None, entity_id)
+        ]
+        for meter in changed:
+            self.readings[meter] = None
+        self.sources.update(sources)
+        return changed
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize for storage."""
         return {
             "readings": dict(self.readings),
+            "sources": dict(self.sources),
             "periods": {p: t.to_dict() for p, t in self.periods.items()},
             "fixed_booked_through": (
                 self.fixed_booked_through.isoformat() if self.fixed_booked_through else None
@@ -302,6 +324,7 @@ class ContractState:
             periods, booked = {}, None
         return cls(
             readings={**dict.fromkeys(METER_KEYS), **data.get("readings", {})},
+            sources={**dict.fromkeys(METER_KEYS), **data.get("sources", {})},
             periods=periods,
             fixed_booked_through=date.fromisoformat(booked) if booked else None,
         )

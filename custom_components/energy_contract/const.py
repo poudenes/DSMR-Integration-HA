@@ -35,6 +35,8 @@ CONF_END_DATE: Final = "end_date"
 
 # --- Options ---
 CONF_TARIFF_HISTORY: Final = "tariff_history"
+# Last time the tariffs were saved (changed or not); clears the 1 January repair.
+CONF_TARIFFS_CONFIRMED: Final = "tariffs_confirmed"
 
 SOURCE_KEYS: Final = (
     CONF_SOURCE_ELEC_NORMAL,
