@@ -1,6 +1,6 @@
 {
   "domain": "energy_contract",
-  "name": "Energiecontract",
+  "name": "DSMR Energy/Gas Costs",
   "codeowners": [
     "@poudenes"
   ],

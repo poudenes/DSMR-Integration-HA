@@ -41,7 +41,7 @@ class EnergyContractEntity(Entity):
             translation_key="contract",
             translation_placeholders={"name": entry.title},
             manufacturer=entry.options.get(CONF_SUPPLIER) or None,
-            model="Energiecontract",
+            model="DSMR Energy/Gas Costs",
             entry_type=DeviceEntryType.SERVICE,
         )
 
