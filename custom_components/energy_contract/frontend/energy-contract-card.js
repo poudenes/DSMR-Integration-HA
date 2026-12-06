@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.3.1";
+const CARD_VERSION = "0.3.2";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -35,6 +35,7 @@ const STRINGS = {
     per_day: "Per dag",
     per_month: "Per maand",
     today: "vandaag",
+    forecast_short: "Verwachting",
     days_left: "nog {days} dagen",
     contract_ended: "contract afgelopen",
     tariffs_due: "Tarieven bijwerken",
@@ -68,6 +69,7 @@ const STRINGS = {
     per_day: "Per day",
     per_month: "Per month",
     today: "today",
+    forecast_short: "Forecast",
     days_left: "{days} days left",
     contract_ended: "contract ended",
     tariffs_due: "Update tariffs",
@@ -144,6 +146,17 @@ function daysInMonth(year, month) {
 
 function rowStart(row) {
   return new Date(typeof row.start === "number" ? row.start : Date.parse(row.start));
+}
+
+// Round axis steps (1, 2, 2.5 or 5 × 10^n) with about four gridlines.
+function niceTicks(max) {
+  if (!(max > 0)) return [0, 1];
+  const raw = max / 4;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((f) => f * power).find((v) => v >= raw);
+  const ticks = [];
+  for (let v = 0; v < max + step * 0.999; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
+  return ticks;
 }
 
 function stateNumber(hass, entityId) {
@@ -286,6 +299,13 @@ class EnergyContractCard extends HTMLElement {
     const total = `sensor.${prefix}_kosten_totaal_vandaag`;
     const elec = `sensor.${prefix}_kosten_stroom_vandaag`;
     const gas = `sensor.${prefix}_kosten_gas_vandaag`;
+    // Meters behind the contract (attribute "source" on the price sensors).
+    const source = (suffix) => this._hass.states[`sensor.${prefix}_${suffix}`]?.attributes?.source;
+    const meters = {
+      kwh: [source("prijs_stroom_normaal"), source("prijs_stroom_dal")].filter(Boolean),
+      m3: [source("prijs_gas")].filter(Boolean),
+    };
+    const meterIds = [...meters.kwh, ...meters.m3];
     const sameDayLastYear = new Date(year - 1, now.getMonth(), now.getDate());
     const ws = (start, end, ids, period) =>
       this._hass.callWS({
@@ -298,34 +318,55 @@ class EnergyContractCard extends HTMLElement {
       });
 
     const [months, days, hours, hoursToday] = await Promise.all([
-      ws(new Date(year - 1, 0, 1), now, [total], "month"),
-      ws(addDays(sameDayLastYear, -32), now, [total, elec, gas], "day"),
-      ws(sameDayLastYear, addDays(sameDayLastYear, 1), [total, elec, gas], "hour"),
-      ws(startOfDay(now), now, [elec, gas], "hour"),
+      ws(new Date(year - 1, 0, 1), now, [total, ...meterIds], "month"),
+      ws(addDays(sameDayLastYear, -32), now, [total, elec, gas, ...meterIds], "day"),
+      ws(sameDayLastYear, addDays(sameDayLastYear, 1), [total, elec, gas, ...meterIds], "hour"),
+      ws(startOfDay(now), now, [elec, gas, ...meterIds], "hour"),
     ]);
 
-    const monthly = { [year - 1]: Array(12).fill(null), [year]: Array(12).fill(null) };
-    for (const row of months[total] || []) {
-      const start = rowStart(row);
-      if (monthly[start.getFullYear()]) monthly[start.getFullYear()][start.getMonth()] = row.change ?? 0;
-    }
-    const daily = (id) => {
+    // Sum several statistics into one series keyed by bucket.
+    const collect = (result, ids, keyOf) => {
       const map = new Map();
-      for (const row of days[id] || []) map.set(dayKey(rowStart(row)), row.change ?? 0);
+      for (const id of ids) {
+        for (const row of result[id] || []) {
+          const key = keyOf(rowStart(row));
+          map.set(key, (map.get(key) || 0) + (row.change ?? 0));
+        }
+      }
       return map;
     };
-    const byHour = (...series) =>
-      series.flat().map((row) => ({ hour: rowStart(row).getHours(), change: row.change ?? 0 }));
+    const monthKey = (date) => `${date.getFullYear()}-${date.getMonth()}`;
+    const hourKey = (date) => date.getHours();
+    const toMonthly = (map) => {
+      const out = { [year - 1]: Array(12).fill(null), [year]: Array(12).fill(null) };
+      for (const [key, value] of map) {
+        const [y, m] = key.split("-").map(Number);
+        if (out[y]) out[y][m] = value;
+      }
+      return out;
+    };
+    const toHours = (map) => Array.from({ length: 24 }, (_, h) => (map.has(h) ? map.get(h) : null));
+    const lastYearHours = collect(hours, [total], hourKey);
+
     return {
       year,
-      monthly,
-      total: daily(total),
-      elec: daily(elec),
-      gas: daily(gas),
-      hourly: byHour(hours[total] || []),
+      monthly: toMonthly(collect(months, [total], monthKey)),
+      total: collect(days, [total], dayKey),
+      elec: collect(days, [elec], dayKey),
+      gas: collect(days, [gas], dayKey),
+      hourly: [...lastYearHours].map(([hour, change]) => ({ hour, change })),
       // Electricity + gas only: fixed costs are booked at 00:00 and would dwarf the other hours.
-      hourlyVariable: byHour(hours[elec] || [], hours[gas] || []),
-      hourlyVariableToday: byHour(hoursToday[elec] || [], hoursToday[gas] || []),
+      hourlyVariable: toHours(collect(hours, [elec, gas], hourKey)),
+      hourlyVariableToday: toHours(collect(hoursToday, [elec, gas], hourKey)),
+      usage: {
+        monthly: { kwh: toMonthly(collect(months, meters.kwh, monthKey)), m3: toMonthly(collect(months, meters.m3, monthKey)) },
+        daily: { kwh: collect(days, meters.kwh, dayKey), m3: collect(days, meters.m3, dayKey) },
+        hourLast: { kwh: toHours(collect(hours, meters.kwh, hourKey)), m3: toHours(collect(hours, meters.m3, hourKey)) },
+        hourToday: {
+          kwh: toHours(collect(hoursToday, meters.kwh, hourKey)),
+          m3: toHours(collect(hoursToday, meters.m3, hourKey)),
+        },
+      },
     };
   }
 
@@ -567,57 +608,53 @@ class EnergyContractCard extends HTMLElement {
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
         this._period = el.dataset.period;
+        this._hoverIndex = null;
         this._update();
       }),
     );
     this.shadowRoot.querySelectorAll(".clickable").forEach((el) =>
       el.addEventListener("click", () => this._moreInfo(el.dataset.entity)),
     );
+    this._bindTooltip();
   }
 
   _periodChart(forecast) {
     const hass = this._hass;
     const s = this._stats;
+    const u = s.usage;
     const now = new Date();
     const y = now.getFullYear();
     const m = now.getMonth();
     const d = now.getDate();
     const shortDate = (year, month, day) => `${day} ${monthName(hass, month, "short")} ${year}`;
+    const fromMap = (map, keys) => keys.map((key) => (key !== null && map.has(key) ? map.get(key) : null));
 
     if (this._period === "day") {
-      const current = Array(24).fill(null);
-      let counted = 0;
-      for (const h of s.hourlyVariableToday) {
-        current[h.hour] = (current[h.hour] || 0) + h.change;
-        counted += h.change;
-      }
+      const current = s.hourlyVariableToday.slice();
+      const counted = current.reduce((a, v) => a + (v || 0), 0);
       const elecNow = stateNumber(hass, this._eid("kosten_stroom_vandaag"));
       const gasNow = stateNumber(hass, this._eid("kosten_gas_vandaag"));
       if (elecNow !== null || gasNow !== null) {
         current[now.getHours()] = Math.max(0, (elecNow || 0) + (gasNow || 0) - counted);
       }
-      const previous = Array(24).fill(null);
-      for (const h of s.hourlyVariable) previous[h.hour] = (previous[h.hour] || 0) + h.change;
       return this._chart({
         head: t(hass, "per_hour_variable"),
         legendCur: t(hass, "today"),
         legendPrev: shortDate(y - 1, m, d),
         current,
-        previous,
+        previous: s.hourlyVariable,
+        usageCur: u.hourToday,
+        usagePrev: u.hourLast,
         label: (i) => (i % 3 === 0 ? String(i) : ""),
-        title: (i, year) => `${String(i).padStart(2, "0")}:00 ${year === y ? t(hass, "today") : shortDate(y - 1, m, d)}`,
+        tipTitle: (i) => `${String(i).padStart(2, "0")}:00 – ${String((i + 1) % 24).padStart(2, "0")}:00`,
       });
     }
 
     if (this._period === "month") {
       const n = daysInMonth(y, m);
-      const current = Array(n).fill(null);
-      const previous = Array(n).fill(null);
-      for (let day = 1; day <= n; day++) {
-        if (day < d && s.total.has(dayKey(new Date(y, m, day)))) current[day - 1] = s.total.get(dayKey(new Date(y, m, day)));
-        const key = dayKey(new Date(y - 1, m, day));
-        if (day <= daysInMonth(y - 1, m) && s.total.has(key)) previous[day - 1] = s.total.get(key);
-      }
+      const keysCur = Array.from({ length: n }, (_, i) => dayKey(new Date(y, m, i + 1)));
+      const keysPrev = Array.from({ length: n }, (_, i) => (i < daysInMonth(y - 1, m) ? dayKey(new Date(y - 1, m, i + 1)) : null));
+      const current = fromMap(s.total, keysCur).map((v, i) => (i < d - 1 ? v : null));
       const dayNow = stateNumber(hass, this._eid("kosten_totaal_vandaag"));
       if (dayNow !== null) current[d - 1] = dayNow;
       return this._chart({
@@ -625,64 +662,139 @@ class EnergyContractCard extends HTMLElement {
         legendCur: `${monthName(hass, m, "short")} ${y}`,
         legendPrev: `${monthName(hass, m, "short")} ${y - 1}`,
         current,
-        previous,
+        previous: fromMap(s.total, keysPrev),
+        usageCur: { kwh: fromMap(u.daily.kwh, keysCur), m3: fromMap(u.daily.m3, keysCur) },
+        usagePrev: { kwh: fromMap(u.daily.kwh, keysPrev), m3: fromMap(u.daily.m3, keysPrev) },
         projectedIndex: d - 1,
         projected: forecast ? forecast.day : null,
         label: (i) => ([0, 4, 9, 14, 19, 24, 29].includes(i) ? String(i + 1) : ""),
-        title: (i, year) => shortDate(year, m, i + 1),
+        tipTitle: (i) => `${i + 1} ${monthName(hass, m)}`,
       });
     }
 
     const current = s.monthly[y] ? s.monthly[y].slice() : Array(12).fill(null);
     const monthNow = stateNumber(hass, this._eid("kosten_totaal_deze_maand"));
     if (monthNow !== null) current[m] = monthNow;
+    const empty = Array(12).fill(null);
     return this._chart({
       head: t(hass, "per_month"),
       legendCur: String(y),
       legendPrev: String(y - 1),
       current,
-      previous: s.monthly[y - 1] || Array(12).fill(null),
+      previous: s.monthly[y - 1] || empty,
+      usageCur: { kwh: u.monthly.kwh[y] || empty, m3: u.monthly.m3[y] || empty },
+      usagePrev: { kwh: u.monthly.kwh[y - 1] || empty, m3: u.monthly.m3[y - 1] || empty },
       projectedIndex: m,
       projected: forecast ? forecast.month : null,
       label: (i) => monthName(hass, i, "narrow"),
-      title: (i, year) => `${monthName(hass, i)} ${year}`,
+      tipTitle: (i) => monthName(hass, i),
     });
   }
 
-  _chart({ head, legendCur, legendPrev, current, previous, projectedIndex = null, projected = null, label, title }) {
+  _chart({ head, legendCur, legendPrev, current, previous, usageCur, usagePrev, projectedIndex = null, projected = null, label, tipTitle }) {
     const hass = this._hass;
-    const y = new Date().getFullYear();
     const n = current.length;
     const values = [...current, ...previous, projected].filter((v) => v !== null && v !== undefined);
-    const max = Math.max(0.01, ...values);
+    const ticks = niceTicks(Math.max(0, ...values));
+    const max = ticks[ticks.length - 1];
     const height = 100;
+    const left = 36;
     const width = 360;
+    const plot = width - left;
     const scale = (v) => Math.max(0, (v / max) * height);
-    const col = width / n;
+    const col = plot / n;
     const bar = Math.max(1.5, col * 0.38);
     const gap = Math.max(0.5, col * 0.04);
-    const fmt = (v) => money(hass, v, 2);
+    const tickDigits = max < 5 ? 2 : 0;
+
+    let grid = "";
+    for (const tick of ticks) {
+      const ty = height - scale(tick);
+      grid += `<line class="grid" x1="${left}" x2="${width}" y1="${ty}" y2="${ty}"></line>`;
+      grid += `<text class="axis" x="${left - 4}" y="${ty + 3}" text-anchor="end">${esc(money(hass, tick, tickDigits))}</text>`;
+    }
+
     let bars = "";
+    let hits = "";
     for (let i = 0; i < n; i++) {
-      const x = i * col + (col - 2 * bar - gap) / 2;
+      const x0 = left + i * col;
+      const x = x0 + (col - 2 * bar - gap) / 2;
       const prev = previous[i];
       const cur = current[i];
       if (prev !== null && prev !== undefined) {
-        bars += `<rect class="bar-prev" x="${x}" y="${height - scale(prev)}" width="${bar}" height="${scale(prev)}" rx="1.5"><title>${esc(title(i, y - 1))}: ${fmt(prev)}</title></rect>`;
+        bars += `<rect class="bar-prev" x="${x}" y="${height - scale(prev)}" width="${bar}" height="${scale(prev)}" rx="1.5"></rect>`;
       }
       const xc = x + bar + gap;
       if (i === projectedIndex && projected !== null && cur !== null && projected > cur) {
-        bars += `<rect class="bar-forecast" x="${xc + 0.5}" y="${height - scale(projected)}" width="${Math.max(0.5, bar - 1)}" height="${scale(projected) - scale(cur)}" rx="1.5"><title>≈ ${fmt(projected)}</title></rect>`;
+        bars += `<rect class="bar-forecast" x="${xc + 0.5}" y="${height - scale(projected)}" width="${Math.max(0.5, bar - 1)}" height="${scale(projected) - scale(cur)}" rx="1.5"></rect>`;
       }
       if (cur !== null && cur !== undefined) {
-        bars += `<rect class="bar-cur" x="${xc}" y="${height - scale(cur)}" width="${bar}" height="${scale(cur)}" rx="1.5"><title>${esc(title(i, y))}: ${fmt(cur)}</title></rect>`;
+        bars += `<rect class="bar-cur" x="${xc}" y="${height - scale(cur)}" width="${bar}" height="${scale(cur)}" rx="1.5"></rect>`;
       }
       const text = label(i);
-      if (text) bars += `<text x="${i * col + col / 2}" y="${height + 14}" text-anchor="middle">${esc(text)}</text>`;
+      if (text) bars += `<text x="${x0 + col / 2}" y="${height + 14}" text-anchor="middle">${esc(text)}</text>`;
+      hits += `<rect class="hit" data-i="${i}" x="${x0}" y="0" width="${col}" height="${height}"></rect>`;
     }
+
+    // Tooltip content per column: costs plus kWh / m³ for this year and last year.
+    const line = (legend, cost, kwh, m3, cls) => {
+      const parts = [];
+      if (cost !== null && cost !== undefined) parts.push(money(hass, cost));
+      if (kwh !== null && kwh !== undefined) parts.push(`${number(hass, kwh, kwh < 10 ? 2 : 0)} kWh`);
+      if (m3 !== null && m3 !== undefined) parts.push(`${number(hass, m3, m3 < 10 ? 2 : 0)} m³`);
+      return `<div class="tip-row"><span class="dot ${cls}"></span><span class="tip-legend">${esc(legend)}</span>${esc(parts.join(" · ") || "–")}</div>`;
+    };
+    this._tips = Array.from({ length: n }, (_, i) => {
+      const forecastLine =
+        i === projectedIndex && projected !== null
+          ? `<div class="tip-row tip-muted">${esc(t(hass, "forecast_short"))} ≈&nbsp;${money(hass, projected)}</div>`
+          : "";
+      return `<div class="tip-title">${esc(tipTitle(i))}</div>
+        ${line(legendCur, current[i], usageCur.kwh[i], usageCur.m3[i], "cur")}
+        ${line(legendPrev, previous[i], usagePrev.kwh[i], usagePrev.m3[i], "prev")}${forecastLine}`;
+    });
+    this._tipColumns = { n, left, width };
+
     return `<div class="chart-head">${esc(head)}
         <span class="dot cur"></span>${esc(legendCur)}<span class="dot prev"></span>${esc(legendPrev)}</div>
-      <svg class="chart" viewBox="0 0 ${width} ${height + 20}" role="img" aria-label="${esc(head)}">${bars}</svg>`;
+      <div class="chart-wrap">
+        <svg class="chart" viewBox="0 -8 ${width} ${height + 28}" role="img" aria-label="${esc(head)}">${grid}${bars}${hits}</svg>
+        <div class="tip" hidden></div>
+      </div>`;
+  }
+
+  _bindTooltip() {
+    const wrap = this.shadowRoot.querySelector(".chart-wrap");
+    if (!wrap || !this._tips) return;
+    const tip = wrap.querySelector(".tip");
+    const hits = wrap.querySelectorAll(".hit");
+    const show = (i) => {
+      if (i === null || i === undefined || i >= this._tips.length) return hide();
+      this._hoverIndex = i;
+      hits.forEach((el) => el.classList.toggle("active", Number(el.dataset.i) === i));
+      tip.innerHTML = this._tips[i];
+      tip.hidden = false;
+      const { n, left, width } = this._tipColumns;
+      const center = ((left + ((width - left) / n) * (i + 0.5)) / width) * wrap.clientWidth;
+      const tipWidth = tip.offsetWidth;
+      tip.style.left = `${Math.min(Math.max(0, center - tipWidth / 2), wrap.clientWidth - tipWidth)}px`;
+    };
+    const hide = () => {
+      this._hoverIndex = null;
+      hits.forEach((el) => el.classList.remove("active"));
+      tip.hidden = true;
+    };
+    hits.forEach((el) => {
+      const i = Number(el.dataset.i);
+      el.addEventListener("pointerenter", (ev) => ev.pointerType === "mouse" && show(i));
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (this._hoverIndex === i && ev.pointerType !== "mouse") hide();
+        else show(i);
+      });
+    });
+    wrap.addEventListener("pointerleave", (ev) => ev.pointerType === "mouse" && hide());
+    if (this._hoverIndex !== null && this._hoverIndex !== undefined) show(this._hoverIndex);
   }
 
   _footer() {
@@ -738,7 +850,22 @@ const STYLE = `<style>
   .tile-value { font-size: 20px; font-weight: 500; }
   .tile-sub { font-size: 11px; color: var(--secondary-text-color); }
   .chart-head { font-size: 12px; color: var(--secondary-text-color); margin: 14px 0 4px; display: flex; align-items: center; }
-  .chart { width: 100%; height: auto; display: block; }
+  .chart-wrap { position: relative; }
+  .chart { width: 100%; height: auto; display: block; touch-action: pan-y; }
+  .chart .grid { stroke: var(--divider-color); stroke-width: 0.5; }
+  .chart .axis { font-size: 9px; }
+  .chart .hit { fill: transparent; cursor: pointer; }
+  .chart .hit.active { fill: var(--primary-text-color); fill-opacity: 0.06; }
+  .tip { position: absolute; bottom: calc(100% + 4px); z-index: 2; pointer-events: none; white-space: nowrap;
+    background: var(--card-background-color, var(--ha-card-background, #fff)); color: var(--primary-text-color);
+    border: 1px solid var(--divider-color); border-radius: 8px; padding: 6px 10px; font-size: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
+  .tip[hidden] { display: none; }
+  .tip-title { font-weight: 500; margin-bottom: 2px; }
+  .tip-row { display: flex; align-items: center; gap: 4px; color: var(--secondary-text-color); }
+  .tip-row .dot { margin: 0 2px 0 0; }
+  .tip-legend { min-width: 52px; }
+  .tip-muted { font-style: italic; }
   .chart text { font-size: 10px; fill: var(--secondary-text-color); }
   .bar-cur { fill: var(--energy-grid-consumption-color, #488fc2); }
   .bar-prev { fill: var(--energy-grid-consumption-color, #488fc2); fill-opacity: 0.35; }

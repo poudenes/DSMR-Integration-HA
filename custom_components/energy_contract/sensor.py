@@ -19,6 +19,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import EnergyContractConfigEntry
+from .const import CONF_SOURCE_ELEC_LOW, CONF_SOURCE_ELEC_NORMAL, CONF_SOURCE_GAS
 from .coordinator import EnergyContractCoordinator
 from .entity import DEVICE_COSTS, DEVICE_TARIFFS, EnergyContractEntity
 from .model import (
@@ -83,12 +84,16 @@ class EnergyContractSensorDescription(SensorEntityDescription):
     object_id: str
     value_fn: Callable[[EnergyContractCoordinator], float | int | None]
     device: str = DEVICE_TARIFFS
+    # Option key of the meter this price applies to; exposed as attribute "source"
+    # so the card can show consumption next to costs.
+    source_option: str | None = None
 
 
 VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
     EnergyContractSensorDescription(
         key="price_elec_normal",
         object_id="prijs_stroom_normaal",
+        source_option=CONF_SOURCE_ELEC_NORMAL,
         native_unit_of_measurement=PRICE_UNIT_KWH,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=6,
@@ -97,6 +102,7 @@ VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
     EnergyContractSensorDescription(
         key="price_elec_low",
         object_id="prijs_stroom_dal",
+        source_option=CONF_SOURCE_ELEC_LOW,
         native_unit_of_measurement=PRICE_UNIT_KWH,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=6,
@@ -105,6 +111,7 @@ VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
     EnergyContractSensorDescription(
         key="price_gas",
         object_id="prijs_gas",
+        source_option=CONF_SOURCE_GAS,
         native_unit_of_measurement=PRICE_UNIT_M3,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=6,
@@ -169,6 +176,13 @@ class EnergyContractValueSensor(EnergyContractEntity, SensorEntity):
     def native_value(self) -> float | int | None:
         """Return the current value."""
         return self.entity_description.value_fn(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Expose the meter entity a price applies to."""
+        if (option := self.entity_description.source_option) is None:
+            return None
+        return {"source": self.coordinator.entry.options.get(option)}
 
 
 # ---------------------------------------------------------------------------

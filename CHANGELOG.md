@@ -14,6 +14,22 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-06
+
+### Toegevoegd
+
+- Card: horizontale hulplijnen met bedragen in de grafiek.
+- Card: aanwijzen (muis) of tikken (tablet/telefoon) op een staaf toont een tooltip met de
+  kosten, kWh en m³ van die periode, voor dit jaar en vorig jaar, plus de verwachting bij de
+  lopende periode.
+- De prijssensoren hebben een attribuut `source` met de meter waar de prijs bij hoort; de card
+  haalt daarmee het verbruik op.
+
+### Opmerking
+
+- Verbruik (kWh/m³) is zichtbaar voor de periode waarin je meters statistieken hebben. De
+  verbruiksgeschiedenis uit DSMR Reader volgt in een volgende versie.
+
 ## [0.3.1] - 2026-12-06
 
 ### Gewijzigd
@@ -116,7 +132,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.1...v0.2.2

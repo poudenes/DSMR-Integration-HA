@@ -12,7 +12,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.util import dt as dt_util
 
-from custom_components.energy_contract.const import CONF_SOURCE_ELEC_NORMAL, DOMAIN
+from custom_components.energy_contract.const import (
+    CONF_SOURCE_ELEC_LOW,
+    CONF_SOURCE_ELEC_NORMAL,
+    CONF_SOURCE_GAS,
+    DOMAIN,
+)
 from custom_components.energy_contract.model import fixed_day
 
 from .conftest import (
@@ -283,3 +288,17 @@ async def test_two_devices(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         f"{PREFIX}_contract_dagen_resterend",
         "binary_sensor.3_jaar_zeker_contract_loopt_af",
     }
+
+
+async def test_price_sensors_expose_source(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Price sensors name the meter they apply to (used by the card for consumption)."""
+    set_meters(hass)
+    await setup_entry(hass, entry)
+    for object_id, option in (
+        ("prijs_stroom_normaal", CONF_SOURCE_ELEC_NORMAL),
+        ("prijs_stroom_dal", CONF_SOURCE_ELEC_LOW),
+        ("prijs_gas", CONF_SOURCE_GAS),
+    ):
+        state = hass.states.get(f"{PREFIX}_{object_id}")
+        assert state.attributes["source"] == entry.options[option]
+    assert "source" not in hass.states.get(f"{PREFIX}_vaste_kosten_per_dag").attributes
