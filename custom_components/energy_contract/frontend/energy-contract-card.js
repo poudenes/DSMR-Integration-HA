@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.5.0";
+const CARD_VERSION = "0.5.1";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1041,6 +1041,8 @@ Object.assign(STRINGS.en, {
 });
 
 const pad2 = (n) => String(n).padStart(2, "0");
+const CACHE_SIZE = 60;
+const CACHE_LIVE_MS = 5 * 60 * 1000;
 
 function usageText(hass, value, unit) {
   if (value === null || value === undefined) return "–";
@@ -1442,15 +1444,56 @@ class ContractCardBase extends HTMLElement {
       const key = this._dataKey();
       if (key !== this._loadKey) {
         this._loadKey = key;
-        this._data = null;
-        this._load(key);
+        const cached = this._cacheGet(key);
+        if (cached) {
+          this._data = cached;
+          this._loading = false;
+          this._dataVersion = (this._dataVersion || 0) + 1;
+        } else {
+          // Keep showing the previous data (dimmed) until the new period is loaded.
+          this._loading = true;
+          this._load(key);
+        }
       }
     }
-    const signature = [this._loadKey, this._data ? this._dataVersion || 1 : 0, lang(this._hass), this._extraSignature()].join("|");
+    const signature = [
+      this._loadKey,
+      this._data ? this._dataVersion || 1 : 0,
+      this._loading ? 1 : 0,
+      lang(this._hass),
+      this._extraSignature(),
+    ].join("|");
     if (signature === this._signature) return;
     this._signature = signature;
     this._paint();
   }
+
+  _repaint() {
+    this._signature = null;
+    this._update();
+  }
+
+  // Loaded periods are kept for this page view: browsing back is instant.
+  // A period that includes "now" is refreshed after a few minutes.
+  _cacheGet(key) {
+    if (!this.constructor.cacheable || !this._cache) return null;
+    const hit = this._cache.get(key);
+    if (!hit || (hit.live && Date.now() - hit.at > CACHE_LIVE_MS)) return null;
+    return hit.data;
+  }
+
+  _cachePut(key, data) {
+    if (!this.constructor.cacheable || !data || data.error) return;
+    this._cache = this._cache || new Map();
+    this._cache.set(key, { data, at: Date.now(), live: this._isLive(data) });
+    if (this._cache.size > CACHE_SIZE) this._cache.delete(this._cache.keys().next().value);
+  }
+
+  _isLive(_data) {
+    return true;
+  }
+
+  _prefetch() {}
 
   _extraSignature() {
     return "";
@@ -1459,6 +1502,7 @@ class ContractCardBase extends HTMLElement {
   async _load(key) {
     try {
       const data = await this._fetch();
+      this._cachePut(key, data);
       if (key !== this._loadKey) return;
       this._data = data;
     } catch (err) {
@@ -1466,8 +1510,10 @@ class ContractCardBase extends HTMLElement {
       if (key !== this._loadKey) return;
       this._data = { error: true };
     }
+    this._loading = false;
     this._dataVersion = (this._dataVersion || 0) + 1;
     this._update();
+    this._prefetch();
   }
 
   _reload() {
@@ -1484,8 +1530,11 @@ class ContractCardBase extends HTMLElement {
   _paint() {
     const missing = this._missing();
     const body = missing ? `<div class="notice">${missing}</div>` : this._body();
-    this.shadowRoot.innerHTML = `${STYLE}${EXTRA_STYLE}<ha-card class="${this._gas ? "gas" : "electricity"}"><div class="content">${body}</div></ha-card>`;
-    if (!missing) this._afterRender();
+    const loading = this._loading && this._data ? "is-loading" : "";
+    this.shadowRoot.innerHTML = `${STYLE}${EXTRA_STYLE}<ha-card class="${this._gas ? "gas" : "electricity"}"><div class="content ${loading}">${body}</div></ha-card>`;
+    if (missing) return;
+    this._afterRender();
+    this._bindPicker();
   }
 
   _afterRender() {}
@@ -1516,11 +1565,150 @@ class ContractCardBase extends HTMLElement {
 
   _nav(frame, name) {
     const next = frame.end > new Date() ? "disabled" : "";
+    const open = this._picker?.nav === name;
+    const spinner = this._loading && this._data ? `<span class="spinner" aria-hidden="true"></span>` : "";
     return `<div class="nav">
       <button class="nav-btn" data-nav="${name}" data-step="-1" aria-label="previous">‹</button>
-      <span class="nav-label">${esc(frame.label)}</span>
+      <button class="nav-label picker-toggle ${open ? "open" : ""}" data-picker="${name}">${esc(frame.label)}<ha-icon icon="mdi:calendar-month-outline"></ha-icon></button>
       <button class="nav-btn" data-nav="${name}" data-step="1" aria-label="next" ${next}>›</button>
+      ${spinner}
+      ${open ? this._pickerHtml() : ""}
     </div>`;
+  }
+
+  // Override in cards with a date navigation.
+  _getAnchor(_name) {
+    return new Date();
+  }
+
+  _setAnchor(_name, _date) {}
+
+  // --- calendar picker (days → months → years, like DSMR Reader) -----------
+
+  _openPicker(name) {
+    const view = { day: "days", month: "months", year: "years" }[this._level] || "months";
+    this._picker = { nav: name, view, cursor: new Date(this._getAnchor(name)) };
+  }
+
+  _pickerHtml() {
+    const hass = this._hass;
+    const { view, cursor, nav } = this._picker;
+    const anchor = this._getAnchor(nav);
+    const now = new Date();
+    const today = startOfDay(now);
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    let title = "";
+    let head = "";
+    let cells = [];
+    let cols = 3;
+    if (view === "days") {
+      title = `${monthName(hass, m)} ${y}`;
+      cols = 7;
+      const weekday = new Intl.DateTimeFormat(locale(hass), { weekday: "narrow" });
+      head = Array.from({ length: 7 }, (_, i) => `<span class="wd">${esc(weekday.format(new Date(2024, 0, 1 + i)))}</span>`).join("");
+      const offset = (new Date(y, m, 1).getDay() + 6) % 7;
+      cells = Array(offset).fill(null);
+      for (let d = 1; d <= daysInMonth(y, m); d++) {
+        const date = new Date(y, m, d);
+        cells.push({
+          label: String(d),
+          value: dayKey(date),
+          disabled: date > today,
+          selected: dayKey(date) === dayKey(anchor),
+          today: dayKey(date) === dayKey(today),
+        });
+      }
+    } else if (view === "months") {
+      title = String(y);
+      cells = Array.from({ length: 12 }, (_, i) => ({
+        label: monthName(hass, i, "short"),
+        value: `${y}-${i}`,
+        disabled: new Date(y, i, 1) > now,
+        selected: anchor.getFullYear() === y && anchor.getMonth() === i,
+        today: now.getFullYear() === y && now.getMonth() === i,
+      }));
+    } else {
+      const first = y - (y % 12);
+      title = `${first} – ${first + 11}`;
+      cells = Array.from({ length: 12 }, (_, i) => ({
+        label: String(first + i),
+        value: String(first + i),
+        disabled: first + i > now.getFullYear(),
+        selected: anchor.getFullYear() === first + i,
+        today: now.getFullYear() === first + i,
+      }));
+    }
+    const grid = cells
+      .map((c) =>
+        c
+          ? `<button class="cell ${c.selected ? "selected" : ""} ${c.today ? "today" : ""}" data-pick="${c.value}" ${c.disabled ? "disabled" : ""}>${esc(c.label)}</button>`
+          : "<span></span>",
+      )
+      .join("");
+    const up = view === "years" ? "disabled" : "";
+    return `<div class="picker">
+      <div class="picker-head">
+        <button class="nav-btn" data-pick-step="-1" aria-label="previous">‹</button>
+        <button class="picker-title" data-pick-up ${up}>${esc(title)}</button>
+        <button class="nav-btn" data-pick-step="1" aria-label="next">›</button>
+      </div>
+      <div class="picker-grid cols-${cols}">${head}${grid}</div>
+    </div>`;
+  }
+
+  _bindPicker() {
+    this._on(".picker-toggle", (el) => {
+      if (this._picker?.nav === el.dataset.picker) this._picker = null;
+      else this._openPicker(el.dataset.picker);
+      this._repaint();
+    });
+    if (!this._picker) return;
+    const card = this.shadowRoot.querySelector("ha-card");
+    card.addEventListener("click", (ev) => {
+      if (!ev.composedPath().some((el) => el.classList?.contains("picker"))) {
+        this._picker = null;
+        this._repaint();
+      }
+    });
+    this._on("[data-pick-step]", (el) => {
+      const step = Number(el.dataset.pickStep);
+      const c = new Date(this._picker.cursor);
+      if (this._picker.view === "days") c.setMonth(c.getMonth() + step, 1);
+      else c.setFullYear(c.getFullYear() + (this._picker.view === "years" ? 12 * step : step));
+      this._picker.cursor = c;
+      this._repaint();
+    });
+    this._on("[data-pick-up]", () => {
+      this._picker.view = this._picker.view === "days" ? "months" : "years";
+      this._repaint();
+    });
+    this._on("[data-pick]", (el) => {
+      const { view, nav } = this._picker;
+      const value = el.dataset.pick;
+      let date;
+      if (view === "days") {
+        const [yy, mm, dd] = value.split("-").map(Number);
+        date = new Date(yy, mm - 1, dd);
+      } else if (view === "months") {
+        const [yy, mm] = value.split("-").map(Number);
+        date = new Date(yy, mm, 1);
+        if (this._level === "day") {
+          this._picker = { nav, view: "days", cursor: date };
+          return this._repaint();
+        }
+      } else {
+        date = new Date(Number(value), 0, 1);
+        if (this._level !== "year") {
+          this._picker = { nav, view: "months", cursor: date };
+          return this._repaint();
+        }
+      }
+      this._picker = null;
+      this._hover = null;
+      this._setAnchor(nav, date);
+      this._repaint();
+    });
   }
 
   _on(selector, handler) {
@@ -1533,7 +1721,7 @@ class ContractCardBase extends HTMLElement {
   }
 
   _status() {
-    if (!this._data) return `<div class="notice">${t(this._hass, "loading")}</div>`;
+    if (!this._data) return `<div class="notice"><span class="spinner"></span> ${t(this._hass, "loading")}</div>`;
     if (this._data.error) return `<div class="notice">${t(this._hass, "no_data")}</div>`;
     return null;
   }
@@ -1547,6 +1735,7 @@ class ContractCardBase extends HTMLElement {
 
 class EnergyContractArchiveCard extends ContractCardBase {
   static defaults = { level: "month" };
+  static cacheable = true;
 
   static editorSchema(hass) {
     return [...super.editorSchema(hass), levelSchema(hass)];
@@ -1561,12 +1750,38 @@ class EnergyContractArchiveCard extends ContractCardBase {
     return timeFrame(this._hass, this._level, this._anchor);
   }
 
+  _keyFor(anchor) {
+    return [this._prefix, this._config.energy, this._level, dayKey(timeFrame(this._hass, this._level, anchor).start)].join("|");
+  }
+
   _dataKey() {
-    return [this._prefix, this._config.energy, this._level, dayKey(this._frame().start)].join("|");
+    return this._keyFor(this._anchor);
   }
 
   _fetch() {
     return this._frameData(this._frame());
+  }
+
+  _getAnchor() {
+    return this._anchor;
+  }
+
+  _setAnchor(_name, date) {
+    this._anchor = date;
+  }
+
+  _isLive(data) {
+    return data.frame.end > new Date();
+  }
+
+  // Load the previous period in the background: the ‹ button is then instant.
+  _prefetch() {
+    const previous = shiftAnchor(this._level, this._anchor, -1);
+    const key = this._keyFor(previous);
+    if (this._cacheGet(key)) return;
+    this._frameData(timeFrame(this._hass, this._level, previous))
+      .then((data) => this._cachePut(key, data))
+      .catch(() => {});
   }
 
   _body() {
@@ -1578,6 +1793,7 @@ class EnergyContractArchiveCard extends ContractCardBase {
     if (status) return html + status;
 
     const d = this._data;
+    const shown = d.frame; // while loading this is still the previous period
     const totalUsage = sumOf(d.total);
     const totalCost = sumOf(d.cost);
     const parts = d.usage.length > 1 ? d.usage.map((s) => `${s.label} ${usageText(hass, sumOf(s.values), d.unit)}`).join(" · ") : "";
@@ -1588,7 +1804,7 @@ class EnergyContractArchiveCard extends ContractCardBase {
     if (totalUsage === null && totalCost === null) return html + `<div class="notice">${t(hass, "no_data")}</div>`;
 
     const legend = d.usage.length > 1 ? d.usage.map((s) => `<span class="dot ${s.cls}"></span>${esc(s.label)}`).join("") : "";
-    const chart = renderBarChart(hass, { n: frame.n, groups: [d.usage], tick: frame.tick, axis: this._usageAxis(d.unit) });
+    const chart = renderBarChart(hass, { n: shown.n, groups: [d.usage], tick: shown.tick, axis: this._usageAxis(d.unit) });
     this._chartLayout = chart.layout;
     html += `<div class="chart-head">${t(hass, "usage")}${legend}</div>${chart.html}`;
     return html;
@@ -1601,7 +1817,7 @@ class EnergyContractArchiveCard extends ContractCardBase {
       this._hover = null;
       this._update();
     });
-    this._on(".nav-btn", (el) => {
+    this._on(".nav-btn[data-nav]", (el) => {
       this._anchor = shiftAnchor(this._level, this._anchor, Number(el.dataset.step));
       this._hover = null;
       this._update();
@@ -1625,6 +1841,7 @@ class EnergyContractArchiveCard extends ContractCardBase {
 
 class EnergyContractCompareCard extends ContractCardBase {
   static defaults = { level: "month" };
+  static cacheable = true;
 
   static editorSchema(hass) {
     return [...super.editorSchema(hass), levelSchema(hass)];
@@ -1656,6 +1873,20 @@ class EnergyContractCompareCard extends ContractCardBase {
     return { a: da, b: db };
   }
 
+  _getAnchor(name) {
+    return name === "a" ? this._anchorA : this._anchorB;
+  }
+
+  _setAnchor(name, date) {
+    if (name === "a") this._anchorA = date;
+    else this._anchorB = date;
+  }
+
+  _isLive(data) {
+    const now = new Date();
+    return data.a.frame.end > now || data.b.frame.end > now;
+  }
+
   _body() {
     const hass = this._hass;
     const [fa, fb] = this._frames();
@@ -1668,6 +1899,7 @@ class EnergyContractCompareCard extends ContractCardBase {
     if (status) return html + status;
 
     const { a, b } = this._data;
+    const [sa, sb] = [a.frame, b.frame]; // while loading these are still the previous periods
     const ua = sumOf(a.total);
     const ub = sumOf(b.total);
     const ca = sumOf(a.cost);
@@ -1675,19 +1907,19 @@ class EnergyContractCompareCard extends ContractCardBase {
     const diff = (x, y, fmt) => (x === null || y === null ? "–" : `${x - y > 0 ? "+" : ""}${fmt(x - y)} (${pctText(hass, x, y)})`);
     const cls = (x, y) => (x === null || y === null ? "" : x <= y ? "down" : "up");
     html += `<table class="compare-table">
-      <tr><th></th><th><span class="dot s-main"></span>${esc(fa.label)}</th><th><span class="dot s-prev"></span>${esc(fb.label)}</th><th>${t(hass, "difference")}</th></tr>
+      <tr><th></th><th><span class="dot s-main"></span>${esc(sa.label)}</th><th><span class="dot s-prev"></span>${esc(sb.label)}</th><th>${t(hass, "difference")}</th></tr>
       <tr><td>${t(hass, "usage")}</td><td>${usageText(hass, ua, a.unit)}</td><td>${usageText(hass, ub, b.unit)}</td>
         <td class="${cls(ua, ub)}">${diff(ua, ub, (v) => usageText(hass, v, a.unit))}</td></tr>
       <tr><td>${t(hass, "cost")}</td><td>${money(hass, ca)}</td><td>${money(hass, cb)}</td>
         <td class="${cls(ca, cb)}">${diff(ca, cb, (v) => money(hass, v))}</td></tr>
     </table>`;
 
-    const n = Math.max(fa.n, fb.n);
+    const n = Math.max(sa.n, sb.n);
     const pad = (arr) => Array.from({ length: n }, (_, i) => (i < arr.length ? arr[i] : null));
     const chart = renderBarChart(hass, {
       n,
       groups: [[{ values: pad(a.total), cls: "s-main" }], [{ values: pad(b.total), cls: "s-prev" }]],
-      tick: (i) => (i < fa.n ? fa.tick(i) : ""),
+      tick: (i) => (i < sa.n ? sa.tick(i) : ""),
       axis: this._usageAxis(a.unit),
     });
     this._chartLayout = chart.layout;
@@ -1704,7 +1936,7 @@ class EnergyContractCompareCard extends ContractCardBase {
       this._hover = null;
       this._update();
     });
-    this._on(".nav-btn", (el) => {
+    this._on(".nav-btn[data-nav]", (el) => {
       const key = el.dataset.nav === "a" ? "_anchorA" : "_anchorB";
       this[key] = shiftAnchor(this._level, this[key], Number(el.dataset.step));
       this._hover = null;
@@ -1712,7 +1944,8 @@ class EnergyContractCompareCard extends ContractCardBase {
     });
     if (!this._data || this._data.error || !this._chartLayout) return;
     const { a, b } = this._data;
-    const title = (i) => (this._level === "day" ? a.frame.tip(i) : this._level === "month" ? t(hass, "day_n", { n: i + 1 }) : monthName(hass, i));
+    const level = a.frame.level;
+    const title = (i) => (level === "day" ? a.frame.tip(i) : level === "month" ? t(hass, "day_n", { n: i + 1 }) : monthName(hass, i));
     bindBarTooltip(this, this.shadowRoot.querySelector(".chart-wrap"), this._chartLayout, (i) => {
       const value = (d) => (i < d.frame.n ? `${usageText(hass, d.total[i], d.unit)} · ${d.cost[i] === null ? "–" : money(hass, d.cost[i])}` : "–");
       return `<div class="tip-title">${esc(title(i))}</div>${tipRows([
@@ -2124,7 +2357,34 @@ const EXTRA_STYLE = `<style>
   .s-prev { fill: var(--series); fill-opacity: 0.45; background: color-mix(in srgb, var(--series) 45%, transparent); }
   .nav-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
   .nav { display: flex; align-items: center; gap: 6px; }
-  .nav-label { font-size: 14px; font-weight: 500; min-width: 120px; text-align: center; }
+  .nav-row { position: relative; }
+  .nav-label { font: inherit; font-size: 14px; font-weight: 500; min-width: 120px; text-align: center; border: none;
+    background: none; color: var(--primary-text-color); cursor: pointer; padding: 4px 8px; border-radius: 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  .nav-label ha-icon { --mdc-icon-size: 16px; color: var(--secondary-text-color); }
+  .nav-label:hover, .nav-label.open { background: var(--secondary-background-color); }
+  .picker { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 3; width: 252px;
+    background: var(--card-background-color, var(--ha-card-background, #fff)); border: 1px solid var(--divider-color);
+    border-radius: 12px; padding: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+  .picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .picker-title { font: inherit; font-size: 14px; font-weight: 500; border: none; background: none; color: var(--primary-text-color);
+    cursor: pointer; padding: 4px 10px; border-radius: 12px; }
+  .picker-title:not(:disabled):hover { background: var(--secondary-background-color); }
+  .picker-title:disabled { cursor: default; }
+  .picker-grid { display: grid; gap: 2px; }
+  .picker-grid.cols-7 { grid-template-columns: repeat(7, 1fr); }
+  .picker-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .picker-grid .wd { font-size: 11px; color: var(--secondary-text-color); text-align: center; padding: 2px 0; }
+  .cell { font: inherit; font-size: 13px; border: none; background: none; color: var(--primary-text-color); cursor: pointer;
+    padding: 7px 0; border-radius: 8px; }
+  .cell:not(:disabled):hover { background: var(--secondary-background-color); }
+  .cell.today { box-shadow: inset 0 0 0 1px var(--divider-color); }
+  .cell.selected { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .cell:disabled { color: var(--disabled-text-color, #bdbdbd); cursor: default; }
+  .is-loading .summary, .is-loading .compare-table, .is-loading .chart-wrap, .is-loading .chart-head { opacity: 0.45; transition: opacity 0.2s; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--divider-color);
+    border-top-color: var(--primary-color); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .nav-btn { font: inherit; font-size: 18px; line-height: 1; border: none; background: none; color: var(--primary-text-color);
     cursor: pointer; padding: 2px 10px; border-radius: 12px; }
   .nav-btn:disabled { color: var(--disabled-text-color, #bdbdbd); cursor: default; }

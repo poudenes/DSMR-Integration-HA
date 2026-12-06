@@ -14,6 +14,21 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-06
+
+### Toegevoegd
+
+- Archief en Vergelijken: tik op de datum voor een kalender (zoals in DSMR Reader). Dag toont
+  een maandkalender, Maand een raster van maanden, Jaar een raster van jaren; tik op de titel om
+  uit te zoomen (dagen → maanden → jaren) en snel ver terug te gaan.
+
+### Gewijzigd
+
+- Archief en Vergelijken laden sneller aanvoelend: opgehaalde periodes worden onthouden (terug
+  bladeren is direct), de vorige periode wordt op de achtergrond alvast opgehaald, en tijdens het
+  laden blijft het vorige beeld gedimd staan met een laad-indicator in plaats van een lege card.
+  Een periode met "nu" erin wordt na 5 minuten opnieuw opgehaald.
+
 ## [0.5.0] - 2026-12-06
 
 ### Toegevoegd
@@ -167,7 +182,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.1...v0.3.2
