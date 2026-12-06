@@ -1,0 +1,63 @@
+"""Tests for serving and registering the bundled Lovelace card."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.energy_contract.frontend_card import (
+    CARD_FILENAME,
+    CARD_PATH,
+    CARD_URL_BASE,
+    DATA_CARD_REGISTERED,
+    async_register_card,
+)
+
+from .conftest import set_meters, setup_entry
+
+COMPONENT = Path(__file__).parent.parent / "custom_components" / "energy_contract"
+
+
+def test_card_file_present_and_version_matches_manifest() -> None:
+    """The card ships with the integration and reports the same version."""
+    card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
+    manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
+    match = re.search(r'const CARD_VERSION = "([^"]+)"', card)
+    assert match is not None
+    assert match.group(1) == manifest["version"]
+    assert 'customElements.define("energy-contract-card"' in card
+
+
+async def test_card_registered_once(hass: HomeAssistant) -> None:
+    """With http and frontend running the card is served and added to dashboards."""
+    hass.http = MagicMock()
+    hass.http.async_register_static_paths = AsyncMock()
+    hass.config.components.add("frontend")
+    with patch("homeassistant.components.frontend.add_extra_js_url") as add_js:
+        await async_register_card(hass)
+        await async_register_card(hass)
+
+    hass.http.async_register_static_paths.assert_awaited_once()
+    (config,) = hass.http.async_register_static_paths.await_args.args[0]
+    assert config.url_path == CARD_URL_BASE
+    assert Path(config.path) == CARD_PATH
+    add_js.assert_called_once()
+    url = add_js.call_args.args[1]
+    assert url.startswith(f"{CARD_URL_BASE}/{CARD_FILENAME}?v=")
+    assert hass.data[DATA_CARD_REGISTERED] is True
+
+
+async def test_card_skipped_without_frontend(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Setup still works when the frontend is not available (tests, safe mode)."""
+    set_meters(hass)
+    with patch("homeassistant.components.frontend.add_extra_js_url") as add_js:
+        await setup_entry(hass, entry)
+    add_js.assert_not_called()
+    assert not hass.data.get(DATA_CARD_REGISTERED)
+    assert hass.states.get("sensor.3_jaar_zeker_kosten_totaal_deze_maand") is not None

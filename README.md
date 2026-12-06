@@ -12,6 +12,23 @@ Lovelace-card te maken. Werkt met elke bron van meterstanden (native DSMR, P1-do
 2. Installeer **DSMR Energy/Gas Costs** en herstart Home Assistant.
 3. Instellingen → Apparaten & diensten → *Integratie toevoegen* → **DSMR Energy/Gas Costs**.
 
+## Card
+
+De integratie levert een eigen Lovelace-card mee; je hoeft niets apart via HACS te installeren.
+Na de update en een herstart staat **DSMR Energy/Gas Costs** in de cardkiezer van je dashboard.
+
+```yaml
+type: custom:energy-contract-card
+entry: 3_jaar_zeker      # begin van de entity-id's van je contract
+period: month            # day | month | year
+show_breakdown: true     # verdeling stroom / gas / vast
+show_forecast: true      # verwachting deze maand en dit jaar
+show_months: true        # staafjes per maand, dit jaar naast vorig jaar
+show_tariffs: true       # lopende tarieven en resterende contractdagen
+```
+
+Alle opties zijn ook in de visuele editor in te stellen. Tik op een bedrag om de bijbehorende sensor te openen.
+
 ## Versies
 
 Versienummers volgen [Semantic Versioning](https://semver.org/lang/nl/); zie [CHANGELOG.md](CHANGELOG.md).

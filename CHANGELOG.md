@@ -14,6 +14,22 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+### Toegevoegd
+
+- Lovelace-card `custom:energy-contract-card`, meegeleverd met de integratie (geen aparte
+  installatie nodig):
+  - totaal van vandaag, deze maand of dit jaar, met vergelijking t.o.v. dezelfde periode
+    vorig jaar;
+  - verdeling stroom / gas / vast;
+  - verwachting voor deze maand en dit jaar (vaste kosten exact, stroom en gas op basis van
+    vorig jaar, gecorrigeerd met de afgelopen 30 dagen);
+  - staafjes per maand, dit jaar naast vorig jaar, met de verwachting van de lopende maand;
+  - lopende tarieven, resterende contractdagen en een badge als de tarieven bijgewerkt
+    moeten worden;
+  - visuele editor; werkt met licht en donker thema.
+
 ## [0.2.2] - 2026-12-06
 
 ### Gewijzigd
@@ -89,7 +105,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.1...v0.2.0

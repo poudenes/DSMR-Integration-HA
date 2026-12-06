@@ -23,6 +23,7 @@ from .dsmr_reader_import import (
     async_remove_import_storage,
     async_start_import,
 )
+from .frontend_card import async_register_card
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
@@ -74,6 +75,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(
         DOMAIN, SERVICE_IMPORT_DSMR_READER, _import_dsmr_reader, schema=IMPORT_SCHEMA
     )
+    await async_register_card(hass)
     return True
 
 
