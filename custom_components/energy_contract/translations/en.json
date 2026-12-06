@@ -1,0 +1,77 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Source — meter readings",
+        "description": "Choose the sensors with the cumulative meter readings. Any source works: DSMR Smart Meter, a P1 dongle or DSMR Reader via MQTT.",
+        "data": {
+          "source_elec_normal": "Electricity normal (meter reading)",
+          "source_elec_low": "Electricity low (meter reading)",
+          "source_gas": "Gas (meter reading)"
+        },
+        "data_description": {
+          "source_elec_normal": "Cumulative normal-tariff reading in kWh.",
+          "source_elec_low": "Cumulative low-tariff reading in kWh.",
+          "source_gas": "Cumulative gas reading in m³."
+        }
+      },
+      "electricity": {
+        "title": "Electricity — tariffs",
+        "description": "All amounts **including VAT**, as stated on your contract (up to 6 decimals).",
+        "data": {
+          "elec_delivery_normal": "Variable delivery cost normal (€/kWh)",
+          "elec_delivery_low": "Variable delivery cost low (€/kWh)",
+          "elec_tax": "Energy tax (€/kWh)",
+          "elec_ode": "Sustainable energy surcharge (€/kWh)",
+          "elec_fixed_month": "Fixed delivery cost (€/month)",
+          "elec_grid_day": "Grid operator cost (€/day)",
+          "elec_tax_reduction_day": "Energy tax reduction (€/day)"
+        },
+        "data_description": {
+          "elec_ode": "Enter 0 if it is not on your contract.",
+          "elec_tax_reduction_day": "Enter as a negative amount, as on the contract (e.g. -1.740245)."
+        }
+      },
+      "gas": {
+        "title": "Gas — tariffs",
+        "description": "All amounts **including VAT**, as stated on your contract (up to 6 decimals).",
+        "data": {
+          "gas_delivery": "Variable delivery cost (€/m³)",
+          "gas_tax": "Energy tax (€/m³)",
+          "gas_ode": "Sustainable energy surcharge (€/m³)",
+          "gas_fixed_month": "Fixed delivery cost (€/month)",
+          "gas_grid_day": "Grid operator cost (€/day)"
+        },
+        "data_description": {
+          "gas_ode": "Enter 0 if it is not on your contract."
+        }
+      },
+      "contract": {
+        "title": "Contract",
+        "data": {
+          "name": "Name",
+          "supplier": "Supplier",
+          "start_date": "Start date",
+          "end_date": "End date"
+        },
+        "data_description": {
+          "name": "E.g. \"3 jaar Zeker\". Used in the sensor names and cannot be changed later.",
+          "end_date": "Optional. You get a notification 60 days before this date."
+        }
+      }
+    },
+    "error": {
+      "entity_not_found": "This sensor does not exist (anymore).",
+      "wrong_unit_energy": "This sensor does not use the unit kWh.",
+      "wrong_unit_gas": "This sensor does not use the unit m³.",
+      "not_numeric": "This sensor currently has no numeric value (unknown/unavailable).",
+      "same_source": "Normal and low must be different sensors.",
+      "end_before_start": "The end date must be after the start date.",
+      "invalid_name": "Enter a valid name.",
+      "already_configured": "A contract with this name already exists."
+    },
+    "abort": {
+      "already_configured": "A contract with this name already exists."
+    }
+  }
+}

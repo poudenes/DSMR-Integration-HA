@@ -1,0 +1,77 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bron — meterstanden",
+        "description": "Kies de sensoren met de cumulatieve meterstanden. Dit kan elke bron zijn: DSMR Slimme Meter, een P1-dongle of DSMR Reader via MQTT.",
+        "data": {
+          "source_elec_normal": "Stroom normaal (meterstand)",
+          "source_elec_low": "Stroom dal (meterstand)",
+          "source_gas": "Gas (meterstand)"
+        },
+        "data_description": {
+          "source_elec_normal": "Cumulatieve meterstand normaaltarief in kWh.",
+          "source_elec_low": "Cumulatieve meterstand daltarief in kWh.",
+          "source_gas": "Cumulatieve gasmeterstand in m³."
+        }
+      },
+      "electricity": {
+        "title": "Stroom — tarieven",
+        "description": "Alle bedragen **inclusief btw**, zoals op je contract (tot 6 decimalen).",
+        "data": {
+          "elec_delivery_normal": "Variabele leveringskosten normaal (€/kWh)",
+          "elec_delivery_low": "Variabele leveringskosten dal (€/kWh)",
+          "elec_tax": "Energiebelasting (€/kWh)",
+          "elec_ode": "Opslag duurzame energie (€/kWh)",
+          "elec_fixed_month": "Vaste leveringskosten (€/maand)",
+          "elec_grid_day": "Netbeheerkosten (€/dag)",
+          "elec_tax_reduction_day": "Vermindering energiebelasting (€/dag)"
+        },
+        "data_description": {
+          "elec_ode": "Vul 0 in als dit niet op je contract staat.",
+          "elec_tax_reduction_day": "Negatief invoeren, zoals op het contract (bijv. -1,740245)."
+        }
+      },
+      "gas": {
+        "title": "Gas — tarieven",
+        "description": "Alle bedragen **inclusief btw**, zoals op je contract (tot 6 decimalen).",
+        "data": {
+          "gas_delivery": "Variabele leveringskosten (€/m³)",
+          "gas_tax": "Energiebelasting (€/m³)",
+          "gas_ode": "Opslag duurzame energie (€/m³)",
+          "gas_fixed_month": "Vaste leveringskosten (€/maand)",
+          "gas_grid_day": "Netbeheerkosten (€/dag)"
+        },
+        "data_description": {
+          "gas_ode": "Vul 0 in als dit niet op je contract staat."
+        }
+      },
+      "contract": {
+        "title": "Contract",
+        "data": {
+          "name": "Naam",
+          "supplier": "Leverancier",
+          "start_date": "Ingangsdatum",
+          "end_date": "Einddatum"
+        },
+        "data_description": {
+          "name": "Bijv. \"3 jaar Zeker\". Wordt gebruikt in de namen van de sensoren en kan later niet meer worden gewijzigd.",
+          "end_date": "Optioneel. 60 dagen voor deze datum krijg je een melding."
+        }
+      }
+    },
+    "error": {
+      "entity_not_found": "Deze sensor bestaat niet (meer).",
+      "wrong_unit_energy": "Deze sensor heeft niet de eenheid kWh.",
+      "wrong_unit_gas": "Deze sensor heeft niet de eenheid m³.",
+      "not_numeric": "Deze sensor heeft nu geen numerieke waarde (unknown/unavailable).",
+      "same_source": "Normaal en dal moeten verschillende sensoren zijn.",
+      "end_before_start": "De einddatum moet na de ingangsdatum liggen.",
+      "invalid_name": "Vul een geldige naam in.",
+      "already_configured": "Er bestaat al een contract met deze naam."
+    },
+    "abort": {
+      "already_configured": "Er bestaat al een contract met deze naam."
+    }
+  }
+}
