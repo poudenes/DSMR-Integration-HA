@@ -19,13 +19,19 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfEnergy, 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     DateSelector,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
     TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
@@ -55,6 +61,19 @@ from .const import (
     TARIFF_KEYS,
     TARIFF_STEP,
 )
+from .dsmr_reader_import import (
+    COST_MODE_RECALCULATE,
+    COST_MODES,
+    DEFAULT_URL,
+    DsmrReaderClient,
+    DsmrReaderError,
+    async_start_import,
+)
+
+CONF_URL = "url"
+CONF_API_KEY = "api_key"
+CONF_FROM_DATE = "from_date"
+CONF_COST_MODE = "cost_mode"
 
 # Tariff input: free-form box with 6 decimals. Most fields must be >= 0;
 # the tax reduction is entered as a negative amount, exactly as on the contract.
@@ -331,7 +350,8 @@ class EnergyContractOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Menu: what do you want to change?"""
         return self.async_show_menu(
-            step_id="init", menu_options=["tariffs", "sources", "contract"]
+            step_id="init",
+            menu_options=["tariffs", "sources", "contract", "import_history"],
         )
 
     async def async_step_tariffs(
@@ -413,3 +433,59 @@ class EnergyContractOptionsFlow(OptionsFlow):
             ),
             errors=errors,
         )
+
+    async def async_step_import_history(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Import DSMR Reader history as long-term statistics (runs in the background)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            client = DsmrReaderClient(
+                async_get_clientsession(self.hass),
+                user_input[CONF_URL],
+                user_input[CONF_API_KEY],
+            )
+            try:
+                await client.async_validate()
+            except DsmrReaderError as err:
+                errors["base"] = err.reason
+            else:
+                from_date = user_input.get(CONF_FROM_DATE)
+                async_start_import(
+                    self.hass,
+                    self.config_entry,
+                    url=user_input[CONF_URL],
+                    api_key=user_input[CONF_API_KEY],
+                    from_date=date.fromisoformat(from_date) if from_date else None,
+                    cost_mode=user_input[CONF_COST_MODE],
+                )
+                return self.async_abort(reason="import_started")
+
+        suggested = {CONF_URL: DEFAULT_URL, CONF_COST_MODE: COST_MODE_RECALCULATE}
+        if user_input:
+            suggested.update({k: v for k, v in user_input.items() if k != CONF_API_KEY})
+        return self.async_show_form(
+            step_id="import_history",
+            data_schema=self.add_suggested_values_to_schema(import_schema(), suggested),
+            errors=errors,
+        )
+
+
+def import_schema() -> vol.Schema:
+    """Schema for the DSMR Reader import (options flow)."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+            vol.Required(CONF_API_KEY): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            ),
+            vol.Optional(CONF_FROM_DATE): DateSelector(),
+            vol.Required(CONF_COST_MODE): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(COST_MODES),
+                    mode=SelectSelectorMode.LIST,
+                    translation_key="cost_mode",
+                )
+            ),
+        }
+    )

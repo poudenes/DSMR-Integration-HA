@@ -147,7 +147,8 @@
         "menu_options": {
           "tariffs": "Tarieven bijwerken",
           "sources": "Bron wijzigen",
-          "contract": "Contractgegevens"
+          "contract": "Contractgegevens",
+          "import_history": "Geschiedenis importeren (DSMR Reader)"
         }
       },
       "tariffs": {
@@ -206,6 +207,21 @@
         "data_description": {
           "end_date": "Optioneel. 60 dagen voor deze datum krijg je een melding."
         }
+      },
+      "import_history": {
+        "title": "Geschiedenis importeren uit DSMR Reader",
+        "description": "Importeert de verbruiks- en kostengeschiedenis van DSMR Reader als statistieken onder de kostensensoren. Zet eerst in DSMR Reader de API aan (*Configuratie → API*). De API-key wordt niet opgeslagen. De import draait op de achtergrond; je krijgt een melding als hij klaar is. Opnieuw uitvoeren overschrijft dezelfde uren (niets dubbel).",
+        "data": {
+          "url": "Adres van DSMR Reader",
+          "api_key": "API-key",
+          "from_date": "Vanaf datum",
+          "cost_mode": "Historische kosten"
+        },
+        "data_description": {
+          "url": "Vanuit Home Assistant bereikbaar adres, bv. http://0826754b-dsmr-reader.",
+          "from_date": "Leeg laten om alles te importeren.",
+          "cost_mode": "Herberekenen gebruikt vanaf de ingangsdatum de tarieven van dit contract (correcte dal-prijs en vaste kosten incl. vermindering energiebelasting); daarvoor de bedragen van DSMR Reader."
+        }
       }
     },
     "error": {
@@ -216,7 +232,14 @@
       "same_source": "Normaal en dal moeten verschillende sensoren zijn.",
       "end_before_start": "De einddatum moet na de ingangsdatum liggen.",
       "invalid_name": "Vul een geldige naam in.",
-      "already_configured": "Er bestaat al een contract met deze naam."
+      "already_configured": "Er bestaat al een contract met deze naam.",
+      "cannot_connect": "DSMR Reader is niet bereikbaar op dit adres.",
+      "api_disabled": "De API staat uit in DSMR Reader (Configuratie → API).",
+      "invalid_auth": "Ongeldige API-key.",
+      "unknown": "Onverwachte fout, zie het log."
+    },
+    "abort": {
+      "import_started": "De import is gestart. Je krijgt een melding zodra hij klaar is."
     }
   },
   "issues": {
@@ -272,6 +295,59 @@
     "absurd_jump": {
       "title": "{name}: onwaarschijnlijke sprong genegeerd",
       "description": "`{entity_id}` sprong van {previous} naar {reading} {unit} in één update (meer dan {max} {unit}). Deze sprong is **niet** meegeteld; {reading} is de nieuwe basis. Komt dit vaker voor, controleer dan de bronsensor."
+    }
+  },
+  "selector": {
+    "cost_mode": {
+      "options": {
+        "recalculate": "Herberekenen met dit contract (aanbevolen)",
+        "dsmr_reader": "Bedragen van DSMR Reader overnemen"
+      }
+    }
+  },
+  "services": {
+    "import_dsmr_reader": {
+      "name": "DSMR Reader-geschiedenis importeren",
+      "description": "Importeert de geschiedenis van DSMR Reader als statistieken onder de kostensensoren van een contract.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Contract",
+          "description": "Het contract waarvoor geïmporteerd wordt."
+        },
+        "url": {
+          "name": "Adres",
+          "description": "Adres van DSMR Reader."
+        },
+        "api_key": {
+          "name": "API-key",
+          "description": "API-key uit DSMR Reader (wordt niet opgeslagen)."
+        },
+        "from_date": {
+          "name": "Vanaf datum",
+          "description": "Leeg = alles."
+        },
+        "cost_mode": {
+          "name": "Historische kosten",
+          "description": "Herberekenen of DSMR Reader-bedragen overnemen."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Dit contract is niet gevonden of niet geladen."
+    },
+    "import_cannot_connect": {
+      "message": "DSMR Reader is niet bereikbaar."
+    },
+    "import_api_disabled": {
+      "message": "De API staat uit in DSMR Reader."
+    },
+    "import_invalid_auth": {
+      "message": "Ongeldige API-key."
+    },
+    "import_unknown": {
+      "message": "Onverwachte fout bij het verbinden met DSMR Reader."
     }
   }
 }

@@ -1,6 +1,9 @@
 {
   "domain": "energy_contract",
   "name": "DSMR Energy/Gas Costs",
+  "after_dependencies": [
+    "recorder"
+  ],
   "codeowners": [
     "@poudenes"
   ],
@@ -12,5 +15,5 @@
   "issue_tracker": "https://github.com/poudenes/DSMR-Integration-HA/issues",
   "requirements": [],
   "single_config_entry": false,
-  "version": "0.1.1"
+  "version": "0.2.0"
 }

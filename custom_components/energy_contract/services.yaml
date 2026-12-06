@@ -1,0 +1,29 @@
+import_dsmr_reader:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: energy_contract
+    url:
+      default: "http://0826754b-dsmr-reader"
+      example: "http://0826754b-dsmr-reader"
+      selector:
+        text:
+          type: url
+    api_key:
+      required: true
+      selector:
+        text:
+          type: password
+    from_date:
+      selector:
+        date:
+    cost_mode:
+      default: recalculate
+      selector:
+        select:
+          translation_key: cost_mode
+          options:
+            - recalculate
+            - dsmr_reader

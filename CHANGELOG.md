@@ -14,6 +14,21 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+### Toegevoegd
+
+- Import van de DSMR Reader-geschiedenis (REST API v2) als long-term statistics onder de
+  12 kostensensoren, via *Configureren → Geschiedenis importeren* of de actie
+  `energy_contract.import_dsmr_reader`.
+  - Kosten standaard **herberekend** met het contract vanaf de ingangsdatum (juiste
+    dal-prijs, vaste kosten incl. vermindering energiebelasting, tariefhistorie per moment);
+    daarvóór de bedragen van DSMR Reader, verdeeld over de uren naar verbruik.
+  - Sluit aan op de eigen statistieken zonder sprong en is herhaalbaar zonder dubbeltelling.
+  - Draait op de achtergrond met een melding bij start en einde; de API-key wordt niet
+    opgeslagen of gelogd.
+- 19 extra tests (75 in totaal).
+
 ## [0.1.1] - 2026-12-06
 
 ### Opgelost
@@ -53,6 +68,7 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/poudenes/DSMR-Integration-HA/releases/tag/v0.1.0

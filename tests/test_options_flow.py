@@ -23,7 +23,7 @@ from .conftest import ELEC_TARIFFS, GAS_TARIFFS, PREFIX, SOURCES, set_meters, se
 async def _menu(hass: HomeAssistant, entry: MockConfigEntry, choice: str) -> dict[str, Any]:
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["tariffs", "sources", "contract"]
+    assert result["menu_options"] == ["tariffs", "sources", "contract", "import_history"]
     return await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": choice}
     )

@@ -147,7 +147,8 @@
         "menu_options": {
           "tariffs": "Update tariffs",
           "sources": "Change source",
-          "contract": "Contract details"
+          "contract": "Contract details",
+          "import_history": "Import history (DSMR Reader)"
         }
       },
       "tariffs": {
@@ -206,6 +207,21 @@
         "data_description": {
           "end_date": "Optional. You get a notification 60 days before this date."
         }
+      },
+      "import_history": {
+        "title": "Import history from DSMR Reader",
+        "description": "Imports the consumption and cost history of DSMR Reader as statistics of the cost sensors. First enable the API in DSMR Reader (*Configuration → API*). The API key is not stored. The import runs in the background; you get a notification when it is done. Running it again overwrites the same hours (nothing is counted twice).",
+        "data": {
+          "url": "DSMR Reader address",
+          "api_key": "API key",
+          "from_date": "From date",
+          "cost_mode": "Historical costs"
+        },
+        "data_description": {
+          "url": "Address reachable from Home Assistant, e.g. http://0826754b-dsmr-reader.",
+          "from_date": "Leave empty to import everything.",
+          "cost_mode": "Recalculate uses this contract's tariffs from the start date (correct low price and fixed costs incl. energy tax reduction); DSMR Reader's amounts before that."
+        }
       }
     },
     "error": {
@@ -216,7 +232,14 @@
       "same_source": "Normal and low must be different sensors.",
       "end_before_start": "The end date must be after the start date.",
       "invalid_name": "Enter a valid name.",
-      "already_configured": "A contract with this name already exists."
+      "already_configured": "A contract with this name already exists.",
+      "cannot_connect": "DSMR Reader cannot be reached at this address.",
+      "api_disabled": "The API is disabled in DSMR Reader (Configuration → API).",
+      "invalid_auth": "Invalid API key.",
+      "unknown": "Unexpected error, see the log."
+    },
+    "abort": {
+      "import_started": "The import has started. You get a notification once it is done."
     }
   },
   "issues": {
@@ -272,6 +295,59 @@
     "absurd_jump": {
       "title": "{name}: implausible jump ignored",
       "description": "`{entity_id}` jumped from {previous} to {reading} {unit} in a single update (more than {max} {unit}). This jump was **not** counted; {reading} is the new baseline. If this happens more often, check the source sensor."
+    }
+  },
+  "selector": {
+    "cost_mode": {
+      "options": {
+        "recalculate": "Recalculate with this contract (recommended)",
+        "dsmr_reader": "Use DSMR Reader's amounts"
+      }
+    }
+  },
+  "services": {
+    "import_dsmr_reader": {
+      "name": "Import DSMR Reader history",
+      "description": "Imports the DSMR Reader history as statistics of a contract's cost sensors.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Contract",
+          "description": "The contract to import for."
+        },
+        "url": {
+          "name": "Address",
+          "description": "DSMR Reader address."
+        },
+        "api_key": {
+          "name": "API key",
+          "description": "API key from DSMR Reader (not stored)."
+        },
+        "from_date": {
+          "name": "From date",
+          "description": "Empty = everything."
+        },
+        "cost_mode": {
+          "name": "Historical costs",
+          "description": "Recalculate or use DSMR Reader's amounts."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "This contract was not found or is not loaded."
+    },
+    "import_cannot_connect": {
+      "message": "DSMR Reader cannot be reached."
+    },
+    "import_api_disabled": {
+      "message": "The API is disabled in DSMR Reader."
+    },
+    "import_invalid_auth": {
+      "message": "Invalid API key."
+    },
+    "import_unknown": {
+      "message": "Unexpected error connecting to DSMR Reader."
     }
   }
 }
