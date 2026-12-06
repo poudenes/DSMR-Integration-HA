@@ -14,6 +14,15 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-06
+
+### Gewijzigd
+
+- Stroom- en gascards van hetzelfde type zijn nu even hoog, zodat ze netjes naast elkaar staan:
+  - Archief gas toont onder het verbruik het gemiddelde per uur, dag of maand (bij stroom staat
+    daar normaal · dal).
+  - Live stroom heeft net als gas een kopje boven de grafiek ("Vermogen").
+
 ## [0.6.2] - 2026-12-06
 
 ### Gewijzigd
@@ -230,7 +239,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.3...v0.6.0

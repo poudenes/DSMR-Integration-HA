@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.2";
+const CARD_VERSION = "0.6.3";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -986,6 +986,7 @@ Object.assign(STRINGS.nl, {
   avg_per_hour: "Gemiddeld per uur",
   avg_per_weekday: "Gemiddeld per weekdag",
   avg_per_day: "Gemiddeld per dag",
+  avg_per_month: "Gemiddeld per maand",
   peak_hour: "Piekuur",
   range_7: "7 dagen",
   range_30: "30 dagen",
@@ -1032,6 +1033,7 @@ Object.assign(STRINGS.en, {
   avg_per_hour: "Average per hour",
   avg_per_weekday: "Average per weekday",
   avg_per_day: "Average per day",
+  avg_per_month: "Average per month",
   peak_hour: "Peak hour",
   range_7: "7 days",
   range_30: "30 days",
@@ -1816,9 +1818,18 @@ class EnergyContractArchiveCard extends ContractCardBase {
     const shown = d.frame; // while loading this is still the previous period
     const totalUsage = sumOf(d.total);
     const totalCost = sumOf(d.cost);
-    const parts = d.usage.length > 1 ? d.usage.map((s) => `${s.label} ${usageText(hass, sumOf(s.values), d.unit)}`).join(" · ") : "";
+    // Second line under the usage: normal · low for electricity, the average per slot for gas,
+    // so electricity and gas cards have the same height.
+    let parts = "";
+    if (d.usage.length > 1) {
+      parts = d.usage.map((s) => `${s.label} ${usageText(hass, sumOf(s.values), d.unit)}`).join(" · ");
+    } else {
+      const filled = d.total.filter((v) => v !== null && v !== undefined);
+      const avgKey = { day: "avg_per_hour", month: "avg_per_day", year: "avg_per_month" }[shown.level] || "avg_per_day";
+      parts = `${t(hass, avgKey)}: ${usageText(hass, filled.length ? sumOf(filled) / filled.length : null, d.unit)}`;
+    }
     html += `<div class="summary">
-      <div><div class="label">${t(hass, "usage")}</div><div class="big">${usageText(hass, totalUsage, d.unit)}</div>${parts ? `<div class="sub">${esc(parts)}</div>` : ""}</div>
+      <div><div class="label">${t(hass, "usage")}</div><div class="big">${usageText(hass, totalUsage, d.unit)}</div><div class="sub">${esc(parts)}</div></div>
       <div><div class="label">${t(hass, "cost")}</div><div class="big">${money(hass, totalCost)}</div></div>
     </div>`;
     if (totalUsage === null && totalCost === null) return html + `<div class="notice">${t(hass, "no_data")}</div>`;
@@ -2300,7 +2311,8 @@ class EnergyContractLiveCard extends ContractCardBase {
     this._line = line.layout;
     this._lineUnit = unit;
     this._timeFmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    return html + `<div class="line-chart">${line.html}</div>`;
+    // Same heading as the gas chart, so both live cards have the same height.
+    return html + `<div class="chart-head">${t(hass, "power")}</div><div class="line-chart">${line.html}</div>`;
   }
 
   _afterRender() {
