@@ -159,3 +159,34 @@ def test_corrupt_storage_starts_over() -> None:
     )
     assert restored.fixed_booked_through is None
     assert restored.readings[METER_GAS] == 5.0
+
+
+def test_set_imported_replaces_and_survives_rollover() -> None:
+    """Imported history is added once, replaced on re-apply, dropped after a rollover."""
+    state = ContractState()
+    state.ensure_day(date(2026, 12, 6), TARIFFS)
+    base = state.periods["month"].cost["elec"]
+    month = {"start": "2026-12-01", "cost": {"elec": 10.0}, "consumption": {METER_ELEC_LOW: 4.0}}
+    year = {"start": "2026-01-01", "cost": {"elec": 100.0}, "consumption": {}}
+
+    assert state.set_imported({"month": month, "year": year})
+    assert state.periods["month"].cost["elec"] == pytest.approx(base + 10.0)
+    assert state.periods["month"].consumption[METER_ELEC_LOW] == pytest.approx(4.0)
+    assert state.periods["year"].cost["elec"] == pytest.approx(base + 100.0)
+    # Same values again: nothing changes, nothing is counted twice.
+    assert not state.set_imported({"month": month, "year": year})
+    assert state.periods["month"].cost["elec"] == pytest.approx(base + 10.0)
+    # New values replace the old ones; a period missing from the new values is taken out.
+    assert state.set_imported({"month": {**month, "cost": {"elec": 12.0}}})
+    assert state.periods["month"].cost["elec"] == pytest.approx(base + 12.0)
+    assert state.periods["year"].cost["elec"] == pytest.approx(base)
+    # Values for another period start (stale) are ignored.
+    assert not state.set_imported({"month": {**month, "cost": {"elec": 12.0}}, "year": {**year, "start": "2025-01-01"}})
+
+    state.ensure_day(date(2027, 1, 1), TARIFFS)
+    assert state.periods["month"].previous["cost"]["elec"] == pytest.approx(base + 12.0)
+    # After the rollover the old record no longer applies and is not subtracted.
+    assert not state.set_imported({})
+    assert state.periods["month"].cost["elec"] == 0.0
+    restored = ContractState.from_dict(json.loads(json.dumps(state.to_dict())))
+    assert restored.to_dict() == state.to_dict()

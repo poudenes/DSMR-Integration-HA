@@ -191,6 +191,22 @@ class EnergyContractCoordinator:
         )
         self._check_date_repairs()
         self._save()
+        # Add the imported history of the current month/year (statistics query).
+        self.entry.async_create_background_task(
+            self.hass, self.async_apply_imported(), f"{DOMAIN}_imported_{self.entry.entry_id}"
+        )
+
+    async def async_apply_imported(self) -> None:
+        """Add the imported history inside the current periods to the totals."""
+        from .dsmr_reader_import import async_imported_offsets  # noqa: PLC0415
+
+        offsets = await async_imported_offsets(
+            self.hass, self.entry, {p: t.start for p, t in self.state.periods.items()}
+        )
+        if self.state.set_imported(offsets):
+            _LOGGER.info("%s: imported history added to the current periods", self.entry.title)
+            self._save()
+            self._notify()
 
     async def async_stop(self) -> None:
         """Stop listening and write the state immediately."""

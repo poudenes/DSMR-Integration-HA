@@ -376,6 +376,42 @@ async def test_import_splices_onto_own_statistics_idempotently(
         assert own_start + timedelta(hours=1) not in sums
 
 
+
+async def test_imported_history_added_to_current_periods(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Month/year totals get the imported part before the boundary, once."""
+    set_meters(hass)
+    entry = make_entry(start_date="2026-12-05")
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    before = {p: coordinator.state.periods[p].total for p in ("day", "month", "year")}
+
+    _mock_api(
+        aioclient_mock,
+        [_hour("2026-12-05T10:00:00+01:00", normal=2.0), _hour("2026-12-06T03:00:00+01:00", low=1.0)],
+        [],
+    )
+    for _ in range(2):
+        await imp.async_run_import(
+            hass, entry, url=URL, api_key="secret", from_date=None, cost_mode=imp.COST_MODE_RECALCULATE
+        )
+        await async_wait_recording_done(hass)
+        await coordinator.async_apply_imported()
+        await coordinator.async_apply_imported()
+
+        periods = coordinator.state.periods
+        # Boundary = now (08:00): 6 Dec fixed was already booked by the integration itself.
+        month_extra = 2 * PRICE_NORMAL + PRICE_LOW + FIXED_DAY_365
+        assert periods["month"].total == pytest.approx(before["month"] + month_extra, abs=1e-5)
+        assert periods["year"].total == pytest.approx(before["year"] + month_extra, abs=1e-5)
+        assert periods["day"].total == pytest.approx(before["day"] + PRICE_LOW, abs=1e-5)
+        assert periods["month"].consumption["elec_normal"] == pytest.approx(2.0)
+    assert float(hass.states.get(f"{PREFIX}_kosten_totaal_deze_maand").state) == pytest.approx(
+        before["month"] + month_extra, abs=1e-5
+    )
+
+
 async def test_import_without_own_statistics(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:

@@ -531,6 +531,58 @@ def history_statistic_ids(entry: ConfigEntry) -> list[str]:
     return [history_statistic_id(slug, meter) for meter in METER_KEYS]
 
 
+async def async_imported_offsets(
+    hass: HomeAssistant, entry: ConfigEntry, period_starts: Mapping[str, date]
+) -> dict[str, dict[str, Any]]:
+    """Imported costs and consumption inside each current period.
+
+    That is the part from the period start up to the import boundary (the first
+    hour the integration measured itself), which the live totals do not hold.
+    The fixed costs of the boundary day are left out: the integration books
+    those itself when it starts.
+    """
+    if "recorder" not in hass.config.components:
+        return {}
+    bookkeeping = await _store(hass, entry.entry_id).async_load() or {}
+    if not (raw := bookkeeping.get("boundary")):
+        return {}
+    boundary = _parse_dt(raw)
+    boundary_midnight = _local_midnight_utc(dt_util.as_local(boundary).date())
+
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.statistics import statistic_during_period  # noqa: PLC0415
+
+    recorder = get_instance(hass)
+    units = {"energy": "kWh", "volume": "m³"}
+
+    async def change(statistic_id: str, start: datetime, end: datetime) -> float:
+        if end <= start:
+            return 0.0
+        result = await recorder.async_add_executor_job(
+            statistic_during_period, hass, start, end, statistic_id, {"change"}, units
+        )
+        return float(result.get("change") or 0.0)
+
+    cost_ids = cost_statistic_ids(hass, entry)
+    slug = entry.unique_id or entry.title
+    offsets: dict[str, dict[str, Any]] = {}
+    for period, period_day in period_starts.items():
+        start = _local_midnight_utc(period_day)
+        if start >= boundary:
+            continue
+        cost: dict[str, float] = {}
+        for bucket in (COST_ELEC, COST_GAS, COST_FIXED):
+            if statistic_id := cost_ids.get((bucket, PERIOD_YEAR)):
+                end = boundary_midnight if bucket == COST_FIXED else boundary
+                cost[bucket] = round(await change(statistic_id, start, end), 6)
+        consumption = {
+            meter: round(await change(history_statistic_id(slug, meter), start, boundary), 3)
+            for meter in METER_KEYS
+        }
+        offsets[period] = {"start": period_day.isoformat(), "cost": cost, "consumption": consumption}
+    return offsets
+
+
 def history_metadata(entry: ConfigEntry, meter: str) -> dict[str, Any]:
     """StatisticMetaData of one consumption history statistic."""
     from homeassistant.components.recorder.models import StatisticMeanType  # noqa: PLC0415
@@ -698,6 +750,8 @@ def async_start_import(
             _LOGGER.exception("%s: DSMR Reader import failed", entry.title)
             message = messages["failed"].format(reason=reasons["unknown"])
         else:
+            if (coordinator := getattr(entry, "runtime_data", None)) is not None:
+                await coordinator.async_apply_imported()
             years = 0.0
             if plan.first_day and plan.last_day:
                 years = ((plan.last_day - plan.first_day).days + 1) / 365.25

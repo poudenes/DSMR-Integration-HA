@@ -244,6 +244,9 @@ class ContractState:
     periods: dict[str, PeriodTotals] = field(default_factory=dict)
     # Last day whose fixed costs have been booked; None = never initialized.
     fixed_booked_through: date | None = None
+    # Imported history added to the current periods (the part before the
+    # integration measured itself): period -> {"start", "cost", "consumption"}.
+    imported: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def ensure_day(self, today: date, tariffs: Mapping[str, float]) -> list[date]:
         """Bring periods up to ``today``.
@@ -284,6 +287,43 @@ class ContractState:
             totals.consumption[meter] += delta
             totals.cost[bucket] += cost
 
+    def set_imported(self, values: Mapping[str, Mapping[str, Any]]) -> bool:
+        """Replace the imported part of the current periods. True if anything changed.
+
+        ``values`` holds per period the start it belongs to and the amounts. The
+        previous contribution is taken out first, so applying again never counts
+        twice; an entry for a period that has rolled over since is ignored.
+        """
+        changed = False
+        for period, totals in self.periods.items():
+            start = totals.start.isoformat()
+            old = self.imported.get(period)
+            new = values.get(period)
+            if new is not None and new.get("start") != start:
+                new = None
+            if old is not None and old.get("start") != start:
+                old = None
+                self.imported.pop(period, None)
+            if old == new:
+                continue
+            for record, sign in ((old, -1.0), (new, 1.0)):
+                if record is None:
+                    continue
+                for key, amount in record.get("cost", {}).items():
+                    totals.cost[key] = totals.cost.get(key, 0.0) + sign * amount
+                for key, amount in record.get("consumption", {}).items():
+                    totals.consumption[key] = totals.consumption.get(key, 0.0) + sign * amount
+            if new is None:
+                self.imported.pop(period, None)
+            else:
+                self.imported[period] = {
+                    "start": start,
+                    "cost": dict(new.get("cost", {})),
+                    "consumption": dict(new.get("consumption", {})),
+                }
+            changed = True
+        return changed
+
     def reset_period(self, period: str, today: date) -> None:
         """Manually reset one period (debug / service)."""
         self.periods[period].reset(period_start(period, today))
@@ -314,6 +354,7 @@ class ContractState:
             "fixed_booked_through": (
                 self.fixed_booked_through.isoformat() if self.fixed_booked_through else None
             ),
+            "imported": {p: dict(v) for p, v in self.imported.items()},
         }
 
     @classmethod
@@ -328,11 +369,13 @@ class ContractState:
         if set(periods) != set(PERIODS):
             # Incomplete/corrupt storage: start over (readings are kept).
             periods, booked = {}, None
+        imported = data.get("imported", {}) if periods else {}
         return cls(
             readings={**dict.fromkeys(METER_KEYS), **data.get("readings", {})},
             sources={**dict.fromkeys(METER_KEYS), **data.get("sources", {})},
             periods=periods,
             fixed_booked_through=date.fromisoformat(booked) if booked else None,
+            imported={p: dict(v) for p, v in imported.items() if p in PERIODS},
         )
 
 

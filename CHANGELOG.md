@@ -14,6 +14,19 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
+### Opgelost
+
+- De kostensensoren voor vandaag, deze maand en dit jaar telden alleen vanaf het moment dat de
+  integratie zelf mat. Ze nemen nu ook het geïmporteerde deel van de lopende periode mee (bv.
+  1 december tot de start van de integratie). Dit gebeurt bij het starten en na elke import, en
+  wordt bij opnieuw toepassen vervangen, dus er telt niets dubbel. De vaste kosten van de startdag
+  telt de integratie zelf al en worden niet nog eens opgeteld.
+- Live-card: staat er een vermogenssensor ingesteld die niet meer bestaat (bv. na een overstap van
+  DSMR Reader), dan zoekt de card zelf een andere. Bij het zoeken worden sensoren per fase
+  overgeslagen. Het label in de editor noemt nu "W of kW".
+
 ## [0.6.0] - 2026-12-06
 
 ### Toegevoegd
@@ -208,7 +221,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.1...v0.5.2

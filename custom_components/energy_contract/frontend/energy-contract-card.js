@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.0";
+const CARD_VERSION = "0.6.1";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1004,7 +1004,7 @@ Object.assign(STRINGS.nl, {
   editor_energy: "Energie",
   editor_level: "Standaardniveau",
   editor_range: "Standaardperiode",
-  editor_power_entity: "Vermogenssensor (W)",
+  editor_power_entity: "Vermogenssensor (W of kW)",
   energy_electricity: "Stroom",
   energy_gas: "Gas",
   archive_description: "Verbruik en kosten per uur, dag of maand; blader door de geschiedenis.",
@@ -1049,7 +1049,7 @@ Object.assign(STRINGS.en, {
   editor_energy: "Energy",
   editor_level: "Default level",
   editor_range: "Default range",
-  editor_power_entity: "Power sensor (W)",
+  editor_power_entity: "Power sensor (W or kW)",
   energy_electricity: "Electricity",
   energy_gas: "Gas",
   archive_description: "Usage and cost per hour, day or month; browse the history.",
@@ -2112,10 +2112,10 @@ const LIVE_GAS_REFRESH_MS = 5 * 60 * 1000;
 function findPowerSensor(hass) {
   const ids = Object.keys(hass?.states || {}).filter((id) => {
     const state = hass.states[id];
-    return id.startsWith("sensor.") && state.attributes?.device_class === "power";
+    return id.startsWith("sensor.") && state.attributes?.device_class === "power" && !/phase|_l[123]\b/.test(id);
   });
   return (
-    ids.find((id) => id.includes("currently_delivered") && !id.includes("phase")) ||
+    ids.find((id) => id.includes("currently_delivered")) ||
     ids.find((id) => id.includes("power_consumption")) ||
     ""
   );
@@ -2154,7 +2154,9 @@ class EnergyContractLiveCard extends ContractCardBase {
   }
 
   get _powerEntity() {
-    return this._config.power_entity || findPowerSensor(this._hass);
+    // A configured sensor that no longer exists (e.g. after a meter change) falls back to detection.
+    const configured = this._config.power_entity;
+    return configured && this._hass?.states[configured] ? configured : findPowerSensor(this._hass);
   }
 
   _dataKey() {
