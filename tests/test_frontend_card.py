@@ -32,6 +32,8 @@ def test_card_file_present_and_version_matches_manifest() -> None:
     assert match is not None
     assert match.group(1) == manifest["version"]
     assert 'customElements.define("energy-contract-card"' in card
+    for tag in ("archive", "compare", "trend", "live"):
+        assert f'"energy-contract-{tag}-card"' in card
 
 
 async def test_card_registered_once(hass: HomeAssistant) -> None:

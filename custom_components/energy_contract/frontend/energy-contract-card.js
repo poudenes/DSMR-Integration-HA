@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.5.0";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -946,9 +946,1227 @@ class EnergyContractCardEditor extends HTMLElement {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Extra cards: archive, compare, trend and live (electricity or gas)
+// ---------------------------------------------------------------------------
+
+Object.assign(STRINGS.nl, {
+  archive_title: "Archief",
+  compare_title: "Vergelijken",
+  trend_title: "Trend",
+  live_title: "Live",
+  power: "Vermogen",
+  normal: "Normaal",
+  low: "Dal",
+  usage: "Verbruik",
+  cost: "Kosten",
+  total: "Totaal",
+  difference: "Verschil",
+  period_a: "Vergelijk",
+  period_b: "met",
+  day_n: "dag {n}",
+  avg_per_hour: "Gemiddeld per uur",
+  avg_per_weekday: "Gemiddeld per weekdag",
+  avg_per_day: "Gemiddeld per dag",
+  peak_hour: "Piekuur",
+  range_7: "7 dagen",
+  range_30: "30 dagen",
+  range_365: "1 jaar",
+  this_period: "Deze periode",
+  last_year_period: "Vorig jaar",
+  hours_n: "{n} uur",
+  in_range: "Laatste {range}",
+  today_cost: "Vandaag",
+  now: "Nu",
+  loading: "Gegevens laden…",
+  no_data: "Geen gegevens voor deze periode.",
+  no_power: "Geen vermogenssensor gevonden. Kies er een in de editor.",
+  no_history: "Geen geschiedenis van {entity}. Staat de sensor in de recorder?",
+  back_to_today: "Vandaag",
+  editor_energy: "Energie",
+  editor_level: "Standaardniveau",
+  editor_range: "Standaardperiode",
+  editor_power_entity: "Vermogenssensor (W)",
+  energy_electricity: "Stroom",
+  energy_gas: "Gas",
+  archive_description: "Verbruik en kosten per uur, dag of maand; blader door de geschiedenis.",
+  compare_description: "Vergelijk verbruik en kosten van twee periodes.",
+  trend_description: "Gemiddeld verbruik per uur en per weekdag.",
+  live_description: "Actueel vermogen (stroom) of gasverbruik van de laatste uren.",
+});
+
+Object.assign(STRINGS.en, {
+  archive_title: "Archive",
+  compare_title: "Compare",
+  trend_title: "Trend",
+  live_title: "Live",
+  power: "Power",
+  normal: "Normal",
+  low: "Low",
+  usage: "Usage",
+  cost: "Cost",
+  total: "Total",
+  difference: "Difference",
+  period_a: "Compare",
+  period_b: "with",
+  day_n: "day {n}",
+  avg_per_hour: "Average per hour",
+  avg_per_weekday: "Average per weekday",
+  avg_per_day: "Average per day",
+  peak_hour: "Peak hour",
+  range_7: "7 days",
+  range_30: "30 days",
+  range_365: "1 year",
+  this_period: "This period",
+  last_year_period: "Last year",
+  hours_n: "{n} h",
+  in_range: "Last {range}",
+  today_cost: "Today",
+  now: "Now",
+  loading: "Loading data…",
+  no_data: "No data for this period.",
+  no_power: "No power sensor found. Pick one in the editor.",
+  no_history: "No history for {entity}. Is the sensor recorded?",
+  back_to_today: "Today",
+  editor_energy: "Energy",
+  editor_level: "Default level",
+  editor_range: "Default range",
+  editor_power_entity: "Power sensor (W)",
+  energy_electricity: "Electricity",
+  energy_gas: "Gas",
+  archive_description: "Usage and cost per hour, day or month; browse the history.",
+  compare_description: "Compare usage and cost of two periods.",
+  trend_description: "Average usage per hour and per weekday.",
+  live_description: "Current power (electricity) or gas usage of the last hours.",
+});
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+function usageText(hass, value, unit) {
+  if (value === null || value === undefined) return "–";
+  const digits = Math.abs(value) < 10 ? 2 : Math.abs(value) < 100 ? 1 : 0;
+  return `${number(hass, value, digits)} ${unit}`;
+}
+
+function sumOf(values) {
+  let total = null;
+  for (const v of values) if (v !== null && v !== undefined) total = (total || 0) + v;
+  return total;
+}
+
+function addArrays(arrays) {
+  const n = Math.max(0, ...arrays.map((a) => a.length));
+  return Array.from({ length: n }, (_, i) => sumOf(arrays.map((a) => a[i])));
+}
+
+function pctText(hass, a, b) {
+  if (a === null || b === null || !b) return "";
+  const pct = ((a - b) / b) * 100;
+  return `${pct > 0 ? "+" : ""}${number(hass, pct, 0)}%`;
+}
+
+// A period at a level: day (per hour), month (per day) or year (per month).
+function timeFrame(hass, level, anchor) {
+  const a = new Date(anchor);
+  const y = a.getFullYear();
+  const m = a.getMonth();
+  if (level === "day") {
+    const start = startOfDay(a);
+    return {
+      level,
+      start,
+      end: addDays(start, 1),
+      period: "hour",
+      n: 24,
+      index: (d) => d.getHours(),
+      label: new Intl.DateTimeFormat(locale(hass), { weekday: "short", day: "numeric", month: "long", year: "numeric" }).format(start),
+      tick: (i) => (i % 3 === 0 ? String(i) : ""),
+      tip: (i) => `${pad2(i)}:00 – ${pad2((i + 1) % 24)}:00`,
+    };
+  }
+  if (level === "month") {
+    const start = new Date(y, m, 1);
+    return {
+      level,
+      start,
+      end: new Date(y, m + 1, 1),
+      period: "day",
+      n: daysInMonth(y, m),
+      index: (d) => d.getDate() - 1,
+      label: `${monthName(hass, m)} ${y}`,
+      tick: (i) => ([0, 4, 9, 14, 19, 24, 29].includes(i) ? String(i + 1) : ""),
+      tip: (i) => `${i + 1} ${monthName(hass, m)} ${y}`,
+    };
+  }
+  const start = new Date(y, 0, 1);
+  return {
+    level: "year",
+    start,
+    end: new Date(y + 1, 0, 1),
+    period: "month",
+    n: 12,
+    index: (d) => d.getMonth(),
+    label: String(y),
+    tick: (i) => monthName(hass, i, "narrow"),
+    tip: (i) => `${monthName(hass, i)} ${y}`,
+  };
+}
+
+function shiftAnchor(level, anchor, step) {
+  const a = new Date(anchor);
+  if (level === "day") a.setDate(a.getDate() + step);
+  else if (level === "month") {
+    a.setDate(1);
+    a.setMonth(a.getMonth() + step);
+  } else a.setFullYear(a.getFullYear() + step);
+  return a;
+}
+
+function bucketize(result, ids, frame) {
+  const out = Array(frame.n).fill(null);
+  for (const id of ids) {
+    for (const row of result[id] || []) {
+      const d = rowStart(row);
+      if (d < frame.start || d >= frame.end) continue;
+      const i = frame.index(d);
+      if (i >= 0 && i < frame.n) out[i] = (out[i] || 0) + (row.change ?? 0);
+    }
+  }
+  return out;
+}
+
+// Bar chart: per x one or more groups side by side, each group a stack of series.
+function renderBarChart(hass, { n, groups, tick, axis }) {
+  const height = 100;
+  const left = 40;
+  const width = 360;
+  const col = (width - left) / n;
+  const totals = [];
+  for (let i = 0; i < n; i++) {
+    for (const group of groups) totals.push(group.reduce((a, s) => a + (s.values[i] || 0), 0));
+  }
+  const ticks = niceTicks(Math.max(0, ...totals));
+  const max = ticks[ticks.length - 1];
+  const scale = (v) => Math.max(0, (v / max) * height);
+  const groupWidth = (col * 0.78) / groups.length;
+  const barWidth = Math.max(1.2, groupWidth - Math.min(1, groupWidth * 0.12));
+
+  let svg = "";
+  for (const value of ticks) {
+    const ty = height - scale(value);
+    svg += `<line class="grid" x1="${left}" x2="${width}" y1="${ty}" y2="${ty}"></line>`;
+    svg += `<text class="axis" x="${left - 4}" y="${ty + 3}" text-anchor="end">${esc(axis(value, max))}</text>`;
+  }
+  let hits = "";
+  for (let i = 0; i < n; i++) {
+    const x0 = left + i * col;
+    groups.forEach((group, g) => {
+      const x = x0 + col * 0.11 + g * groupWidth;
+      let base = height;
+      for (const s of group) {
+        const v = s.values[i];
+        if (v === null || v === undefined || v <= 0) continue;
+        const h = scale(v);
+        svg += `<rect class="${s.cls}" x="${x}" y="${base - h}" width="${barWidth}" height="${h}" rx="1.2"></rect>`;
+        base -= h;
+      }
+    });
+    const text = tick(i);
+    if (text) svg += `<text x="${x0 + col / 2}" y="${height + 14}" text-anchor="middle">${esc(text)}</text>`;
+    hits += `<rect class="hit" data-i="${i}" x="${x0}" y="0" width="${col}" height="${height}"></rect>`;
+  }
+  return {
+    html: `<div class="chart-wrap"><svg class="chart" viewBox="0 -8 ${width} ${height + 28}">${svg}${hits}</svg><div class="tip" hidden></div></div>`,
+    layout: { n, left, width },
+  };
+}
+
+// Line chart over a numeric x range; the first series drives the hover.
+function renderLineChart(hass, { series, xMin, xMax, xTicks, axis, area = true }) {
+  const height = 100;
+  const left = 40;
+  const width = 360;
+  const all = series.flatMap((s) => s.points.map((p) => p.y)).filter((v) => v !== null && Number.isFinite(v));
+  const ticks = niceTicks(Math.max(0, ...all));
+  const max = ticks[ticks.length - 1];
+  const sx = (x) => left + ((x - xMin) / Math.max(1e-9, xMax - xMin)) * (width - left);
+  const sy = (v) => height - Math.max(0, (v / max) * height);
+  let svg = "";
+  for (const value of ticks) {
+    svg += `<line class="grid" x1="${left}" x2="${width}" y1="${sy(value)}" y2="${sy(value)}"></line>`;
+    svg += `<text class="axis" x="${left - 4}" y="${sy(value) + 3}" text-anchor="end">${esc(axis(value, max))}</text>`;
+  }
+  for (const tick of xTicks) {
+    const anchor = tick.x <= xMin ? "start" : tick.x >= xMax ? "end" : "middle";
+    svg += `<text x="${sx(tick.x)}" y="${height + 14}" text-anchor="${anchor}">${esc(tick.label)}</text>`;
+  }
+  series.forEach((s, k) => {
+    const pts = s.points.filter((p) => p.y !== null && Number.isFinite(p.y));
+    if (!pts.length) return;
+    const path = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(2)},${sy(p.y).toFixed(2)}`).join("");
+    if (area && k === 0) {
+      svg += `<path class="line-area" d="${path}L${sx(pts[pts.length - 1].x).toFixed(2)},${height}L${sx(pts[0].x).toFixed(2)},${height}Z"></path>`;
+    }
+    svg += `<path class="line ${s.dashed ? "dashed" : ""}" d="${path}"></path>`;
+  });
+  svg += `<line class="hover-line" x1="0" x2="0" y1="0" y2="${height}" visibility="hidden"></line>`;
+  svg += `<circle class="hover-dot" r="2.5" cx="0" cy="0" visibility="hidden"></circle>`;
+  svg += `<rect class="line-hit" x="${left}" y="0" width="${width - left}" height="${height}"></rect>`;
+  return {
+    html: `<div class="chart-wrap"><svg class="chart" viewBox="0 -8 ${width} ${height + 28}">${svg}</svg><div class="tip" hidden></div></div>`,
+    layout: { left, width, xMin, xMax, sx, sy, points: series[0]?.points.filter((p) => p.y !== null) || [] },
+  };
+}
+
+function positionTip(wrap, tip, svgX, width) {
+  const center = (svgX / width) * wrap.clientWidth;
+  const tipWidth = tip.offsetWidth;
+  tip.style.left = `${Math.min(Math.max(0, center - tipWidth / 2), wrap.clientWidth - tipWidth)}px`;
+}
+
+function bindBarTooltip(host, wrap, layout, tipFor, key = "_hover") {
+  if (!wrap) return;
+  const tip = wrap.querySelector(".tip");
+  const hits = wrap.querySelectorAll(".hit");
+  const hide = () => {
+    host[key] = null;
+    hits.forEach((el) => el.classList.remove("active"));
+    tip.hidden = true;
+  };
+  const show = (i) => {
+    if (i === null || i === undefined || i >= layout.n) return hide();
+    host[key] = i;
+    hits.forEach((el) => el.classList.toggle("active", Number(el.dataset.i) === i));
+    tip.innerHTML = tipFor(i);
+    tip.hidden = false;
+    positionTip(wrap, tip, layout.left + ((layout.width - layout.left) / layout.n) * (i + 0.5), layout.width);
+  };
+  hits.forEach((el) => {
+    const i = Number(el.dataset.i);
+    el.addEventListener("pointerenter", (ev) => ev.pointerType === "mouse" && show(i));
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (host[key] === i && ev.pointerType !== "mouse") hide();
+      else show(i);
+    });
+  });
+  wrap.addEventListener("pointerleave", (ev) => ev.pointerType === "mouse" && hide());
+  if (host[key] !== null && host[key] !== undefined) show(host[key]);
+}
+
+function bindLineTooltip(wrap, layout, tipFor) {
+  if (!wrap || !layout.points.length) return;
+  const svg = wrap.querySelector("svg");
+  const tip = wrap.querySelector(".tip");
+  const line = svg.querySelector(".hover-line");
+  const dot = svg.querySelector(".hover-dot");
+  const hit = svg.querySelector(".line-hit");
+  const nearest = (x) => {
+    let best = 0;
+    for (let i = 1; i < layout.points.length; i++) {
+      if (Math.abs(layout.points[i].x - x) < Math.abs(layout.points[best].x - x)) best = i;
+    }
+    return best;
+  };
+  const show = (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const svgX = ((ev.clientX - rect.left) / rect.width) * layout.width;
+    const x = layout.xMin + ((svgX - layout.left) / (layout.width - layout.left)) * (layout.xMax - layout.xMin);
+    const i = nearest(x);
+    const p = layout.points[i];
+    const px = layout.sx(p.x);
+    line.setAttribute("x1", px);
+    line.setAttribute("x2", px);
+    dot.setAttribute("cx", px);
+    dot.setAttribute("cy", layout.sy(p.y));
+    line.setAttribute("visibility", "visible");
+    dot.setAttribute("visibility", "visible");
+    tip.innerHTML = tipFor(i, p);
+    tip.hidden = false;
+    positionTip(wrap, tip, px, layout.width);
+  };
+  const hide = () => {
+    line.setAttribute("visibility", "hidden");
+    dot.setAttribute("visibility", "hidden");
+    tip.hidden = true;
+  };
+  hit.addEventListener("pointermove", show);
+  hit.addEventListener("pointerdown", show);
+  hit.addEventListener("pointerleave", (ev) => ev.pointerType === "mouse" && hide());
+}
+
+function tipRows(rows) {
+  return rows
+    .map(
+      ([label, value, cls]) =>
+        `<div class="tip-row">${cls ? `<span class="dot ${cls}"></span>` : ""}<span class="tip-legend">${esc(label)}</span>${esc(value)}</div>`,
+    )
+    .join("");
+}
+
+class ContractCardBase extends HTMLElement {
+  static defaults = {};
+
+  static getStubConfig(hass) {
+    return { entry: findContracts(hass)[0] || "", energy: "electricity" };
+  }
+
+  static getConfigElement() {
+    const editor = document.createElement("energy-contract-simple-editor");
+    editor.schemaFor = (hass) => this.editorSchema(hass);
+    editor.defaults = { energy: "electricity", ...this.defaults };
+    return editor;
+  }
+
+  static editorSchema(hass) {
+    return [
+      {
+        name: "entry",
+        selector: {
+          select: { mode: "dropdown", options: findContracts(hass).map((p) => ({ value: p, label: contractLabel(hass, p) })) },
+        },
+      },
+      {
+        name: "energy",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "electricity", label: t(hass, "energy_electricity") },
+              { value: "gas", label: t(hass, "energy_gas") },
+            ],
+          },
+        },
+      },
+    ];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._data = null;
+    this._loadKey = null;
+    this._signature = null;
+  }
+
+  setConfig(config) {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { energy: "electricity", ...this.constructor.defaults, ...config };
+    this._configChanged();
+    this._loadKey = null;
+    this._signature = null;
+    if (this._hass) this._update();
+  }
+
+  _configChanged() {}
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6, rows: "auto" };
+  }
+
+  get _prefix() {
+    return this._config?.entry || findContracts(this._hass)[0] || "";
+  }
+
+  get _gas() {
+    return this._config.energy === "gas";
+  }
+
+  _eid(suffix, domain = "sensor") {
+    return `${domain}.${this._prefix}_${suffix}`;
+  }
+
+  _meterIds(suffix) {
+    const attributes = this._hass.states[this._eid(suffix)]?.attributes || {};
+    return [attributes.source, attributes.history].filter(Boolean);
+  }
+
+  // Usage series (stacked for electricity: normal + low) and the cost statistic.
+  _series() {
+    const hass = this._hass;
+    if (this._gas) {
+      return {
+        unit: "m³",
+        usage: [{ key: "gas", ids: this._meterIds("prijs_gas"), label: t(hass, "gas"), cls: "s-main" }],
+        cost: [this._eid("kosten_gas_vandaag")],
+      };
+    }
+    return {
+      unit: "kWh",
+      usage: [
+        { key: "normal", ids: this._meterIds("prijs_stroom_normaal"), label: t(hass, "normal"), cls: "s-main" },
+        { key: "low", ids: this._meterIds("prijs_stroom_dal"), label: t(hass, "low"), cls: "s-low" },
+      ],
+      cost: [this._eid("kosten_stroom_vandaag")],
+    };
+  }
+
+  _statistics(start, end, ids, period) {
+    if (!ids.length) return Promise.resolve({});
+    return this._hass.callWS({
+      type: "recorder/statistics_during_period",
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      statistic_ids: ids,
+      period,
+      types: ["change"],
+    });
+  }
+
+  async _frameData(frame) {
+    const series = this._series();
+    const ids = [...series.usage.flatMap((s) => s.ids), ...series.cost];
+    const result = await this._statistics(frame.start, frame.end, ids, frame.period);
+    const usage = series.usage.map((s) => ({ ...s, values: bucketize(result, s.ids, frame) }));
+    return {
+      frame,
+      unit: series.unit,
+      usage,
+      total: addArrays(usage.map((s) => s.values)),
+      cost: bucketize(result, series.cost, frame),
+    };
+  }
+
+  _update() {
+    if (!this._config || !this._hass) return;
+    if (!this._missing()) {
+      const key = this._dataKey();
+      if (key !== this._loadKey) {
+        this._loadKey = key;
+        this._data = null;
+        this._load(key);
+      }
+    }
+    const signature = [this._loadKey, this._data ? this._dataVersion || 1 : 0, lang(this._hass), this._extraSignature()].join("|");
+    if (signature === this._signature) return;
+    this._signature = signature;
+    this._paint();
+  }
+
+  _extraSignature() {
+    return "";
+  }
+
+  async _load(key) {
+    try {
+      const data = await this._fetch();
+      if (key !== this._loadKey) return;
+      this._data = data;
+    } catch (err) {
+      console.warn(`${this.localName}: could not load data`, err);
+      if (key !== this._loadKey) return;
+      this._data = { error: true };
+    }
+    this._dataVersion = (this._dataVersion || 0) + 1;
+    this._update();
+  }
+
+  _reload() {
+    this._loadKey = null;
+    this._update();
+  }
+
+  _missing() {
+    const prefix = this._prefix;
+    if (prefix && this._hass.states[this._eid("kosten_totaal_deze_maand")]) return null;
+    return prefix ? t(this._hass, "not_found", { entry: esc(prefix) }) : t(this._hass, "no_contracts");
+  }
+
+  _paint() {
+    const missing = this._missing();
+    const body = missing ? `<div class="notice">${missing}</div>` : this._body();
+    this.shadowRoot.innerHTML = `${STYLE}${EXTRA_STYLE}<ha-card class="${this._gas ? "gas" : "electricity"}"><div class="content">${body}</div></ha-card>`;
+    if (!missing) this._afterRender();
+  }
+
+  _afterRender() {}
+
+  _header(title, controls = "") {
+    const icon = this._gas ? "mdi:fire" : "mdi:lightning-bolt";
+    return `<div class="header"><span class="name"><ha-icon icon="${icon}"></ha-icon>${esc(contractLabel(this._hass, this._prefix))} · ${esc(title)}</span>${controls}</div>`;
+  }
+
+  _tabs(options, active, attr) {
+    return `<span class="tabs">${options
+      .map(([value, label]) => `<button class="tab ${String(value) === String(active) ? "active" : ""}" data-${attr}="${value}">${esc(label)}</button>`)
+      .join("")}</span>`;
+  }
+
+  _levelTabs(active) {
+    const hass = this._hass;
+    return this._tabs(
+      [
+        ["day", t(hass, "day")],
+        ["month", t(hass, "month")],
+        ["year", t(hass, "year")],
+      ],
+      active,
+      "level",
+    );
+  }
+
+  _nav(frame, name) {
+    const next = frame.end > new Date() ? "disabled" : "";
+    return `<div class="nav">
+      <button class="nav-btn" data-nav="${name}" data-step="-1" aria-label="previous">‹</button>
+      <span class="nav-label">${esc(frame.label)}</span>
+      <button class="nav-btn" data-nav="${name}" data-step="1" aria-label="next" ${next}>›</button>
+    </div>`;
+  }
+
+  _on(selector, handler) {
+    this.shadowRoot.querySelectorAll(selector).forEach((el) =>
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (!el.disabled) handler(el);
+      }),
+    );
+  }
+
+  _status() {
+    if (!this._data) return `<div class="notice">${t(this._hass, "loading")}</div>`;
+    if (this._data.error) return `<div class="notice">${t(this._hass, "no_data")}</div>`;
+    return null;
+  }
+
+  _usageAxis(unit) {
+    return (value, max) => `${number(this._hass, value, max < 1 ? 2 : max < 10 ? 1 : 0)} ${unit}`;
+  }
+}
+
+// --- Archive ---------------------------------------------------------------
+
+class EnergyContractArchiveCard extends ContractCardBase {
+  static defaults = { level: "month" };
+
+  static editorSchema(hass) {
+    return [...super.editorSchema(hass), levelSchema(hass)];
+  }
+
+  _configChanged() {
+    this._level = ["day", "month", "year"].includes(this._config.level) ? this._config.level : "month";
+    this._anchor = new Date();
+  }
+
+  _frame() {
+    return timeFrame(this._hass, this._level, this._anchor);
+  }
+
+  _dataKey() {
+    return [this._prefix, this._config.energy, this._level, dayKey(this._frame().start)].join("|");
+  }
+
+  _fetch() {
+    return this._frameData(this._frame());
+  }
+
+  _body() {
+    const hass = this._hass;
+    const frame = this._frame();
+    let html = this._header(t(hass, "archive_title"), this._levelTabs(this._level));
+    html += `<div class="nav-row">${this._nav(frame, "a")}<button class="link" data-today>${t(hass, "back_to_today")}</button></div>`;
+    const status = this._status();
+    if (status) return html + status;
+
+    const d = this._data;
+    const totalUsage = sumOf(d.total);
+    const totalCost = sumOf(d.cost);
+    const parts = d.usage.length > 1 ? d.usage.map((s) => `${s.label} ${usageText(hass, sumOf(s.values), d.unit)}`).join(" · ") : "";
+    html += `<div class="summary">
+      <div><div class="label">${t(hass, "usage")}</div><div class="big">${usageText(hass, totalUsage, d.unit)}</div>${parts ? `<div class="sub">${esc(parts)}</div>` : ""}</div>
+      <div><div class="label">${t(hass, "cost")}</div><div class="big">${money(hass, totalCost)}</div></div>
+    </div>`;
+    if (totalUsage === null && totalCost === null) return html + `<div class="notice">${t(hass, "no_data")}</div>`;
+
+    const legend = d.usage.length > 1 ? d.usage.map((s) => `<span class="dot ${s.cls}"></span>${esc(s.label)}`).join("") : "";
+    const chart = renderBarChart(hass, { n: frame.n, groups: [d.usage], tick: frame.tick, axis: this._usageAxis(d.unit) });
+    this._chartLayout = chart.layout;
+    html += `<div class="chart-head">${t(hass, "usage")}${legend}</div>${chart.html}`;
+    return html;
+  }
+
+  _afterRender() {
+    const hass = this._hass;
+    this._on(".tab[data-level]", (el) => {
+      this._level = el.dataset.level;
+      this._hover = null;
+      this._update();
+    });
+    this._on(".nav-btn", (el) => {
+      this._anchor = shiftAnchor(this._level, this._anchor, Number(el.dataset.step));
+      this._hover = null;
+      this._update();
+    });
+    this._on("[data-today]", () => {
+      this._anchor = new Date();
+      this._update();
+    });
+    if (!this._data || this._data.error || !this._chartLayout) return;
+    const d = this._data;
+    bindBarTooltip(this, this.shadowRoot.querySelector(".chart-wrap"), this._chartLayout, (i) => {
+      const rows = d.usage.length > 1 ? d.usage.map((s) => [s.label, usageText(hass, s.values[i], d.unit), s.cls]) : [];
+      rows.push([t(hass, "total"), usageText(hass, d.total[i], d.unit), d.usage.length > 1 ? "" : "s-main"]);
+      rows.push([t(hass, "cost"), d.cost[i] === null ? "–" : money(hass, d.cost[i]), ""]);
+      return `<div class="tip-title">${esc(d.frame.tip(i))}</div>${tipRows(rows)}`;
+    });
+  }
+}
+
+// --- Compare ---------------------------------------------------------------
+
+class EnergyContractCompareCard extends ContractCardBase {
+  static defaults = { level: "month" };
+
+  static editorSchema(hass) {
+    return [...super.editorSchema(hass), levelSchema(hass)];
+  }
+
+  _configChanged() {
+    this._level = ["day", "month", "year"].includes(this._config.level) ? this._config.level : "month";
+    this._resetAnchors();
+  }
+
+  _resetAnchors() {
+    const now = new Date();
+    this._anchorA = now;
+    this._anchorB = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+  }
+
+  _frames() {
+    return [timeFrame(this._hass, this._level, this._anchorA), timeFrame(this._hass, this._level, this._anchorB)];
+  }
+
+  _dataKey() {
+    const [a, b] = this._frames();
+    return [this._prefix, this._config.energy, this._level, dayKey(a.start), dayKey(b.start)].join("|");
+  }
+
+  async _fetch() {
+    const [a, b] = this._frames();
+    const [da, db] = await Promise.all([this._frameData(a), this._frameData(b)]);
+    return { a: da, b: db };
+  }
+
+  _body() {
+    const hass = this._hass;
+    const [fa, fb] = this._frames();
+    let html = this._header(t(hass, "compare_title"), this._levelTabs(this._level));
+    html += `<div class="compare-navs">
+      <div class="nav-row"><span class="nav-title"><span class="dot s-main"></span>${t(hass, "period_a")}</span>${this._nav(fa, "a")}</div>
+      <div class="nav-row"><span class="nav-title"><span class="dot s-prev"></span>${t(hass, "period_b")}</span>${this._nav(fb, "b")}</div>
+    </div>`;
+    const status = this._status();
+    if (status) return html + status;
+
+    const { a, b } = this._data;
+    const ua = sumOf(a.total);
+    const ub = sumOf(b.total);
+    const ca = sumOf(a.cost);
+    const cb = sumOf(b.cost);
+    const diff = (x, y, fmt) => (x === null || y === null ? "–" : `${x - y > 0 ? "+" : ""}${fmt(x - y)} (${pctText(hass, x, y)})`);
+    const cls = (x, y) => (x === null || y === null ? "" : x <= y ? "down" : "up");
+    html += `<table class="compare-table">
+      <tr><th></th><th><span class="dot s-main"></span>${esc(fa.label)}</th><th><span class="dot s-prev"></span>${esc(fb.label)}</th><th>${t(hass, "difference")}</th></tr>
+      <tr><td>${t(hass, "usage")}</td><td>${usageText(hass, ua, a.unit)}</td><td>${usageText(hass, ub, b.unit)}</td>
+        <td class="${cls(ua, ub)}">${diff(ua, ub, (v) => usageText(hass, v, a.unit))}</td></tr>
+      <tr><td>${t(hass, "cost")}</td><td>${money(hass, ca)}</td><td>${money(hass, cb)}</td>
+        <td class="${cls(ca, cb)}">${diff(ca, cb, (v) => money(hass, v))}</td></tr>
+    </table>`;
+
+    const n = Math.max(fa.n, fb.n);
+    const pad = (arr) => Array.from({ length: n }, (_, i) => (i < arr.length ? arr[i] : null));
+    const chart = renderBarChart(hass, {
+      n,
+      groups: [[{ values: pad(a.total), cls: "s-main" }], [{ values: pad(b.total), cls: "s-prev" }]],
+      tick: (i) => (i < fa.n ? fa.tick(i) : ""),
+      axis: this._usageAxis(a.unit),
+    });
+    this._chartLayout = chart.layout;
+    this._pad = pad;
+    html += `<div class="chart-head">${t(hass, "usage")}</div>${chart.html}`;
+    return html;
+  }
+
+  _afterRender() {
+    const hass = this._hass;
+    this._on(".tab[data-level]", (el) => {
+      this._level = el.dataset.level;
+      this._resetAnchors();
+      this._hover = null;
+      this._update();
+    });
+    this._on(".nav-btn", (el) => {
+      const key = el.dataset.nav === "a" ? "_anchorA" : "_anchorB";
+      this[key] = shiftAnchor(this._level, this[key], Number(el.dataset.step));
+      this._hover = null;
+      this._update();
+    });
+    if (!this._data || this._data.error || !this._chartLayout) return;
+    const { a, b } = this._data;
+    const title = (i) => (this._level === "day" ? a.frame.tip(i) : this._level === "month" ? t(hass, "day_n", { n: i + 1 }) : monthName(hass, i));
+    bindBarTooltip(this, this.shadowRoot.querySelector(".chart-wrap"), this._chartLayout, (i) => {
+      const value = (d) => (i < d.frame.n ? `${usageText(hass, d.total[i], d.unit)} · ${d.cost[i] === null ? "–" : money(hass, d.cost[i])}` : "–");
+      return `<div class="tip-title">${esc(title(i))}</div>${tipRows([
+        [a.frame.label, value(a), "s-main"],
+        [b.frame.label, value(b), "s-prev"],
+      ])}`;
+    });
+  }
+}
+
+// --- Trend -----------------------------------------------------------------
+
+const TREND_RANGES = [7, 30, 365];
+
+class EnergyContractTrendCard extends ContractCardBase {
+  static defaults = { range: 30 };
+
+  static editorSchema(hass) {
+    return [
+      ...super.editorSchema(hass),
+      {
+        name: "range",
+        selector: { select: { mode: "dropdown", options: TREND_RANGES.map((r) => ({ value: String(r), label: t(hass, `range_${r}`) })) } },
+      },
+    ];
+  }
+
+  _configChanged() {
+    const range = Number(this._config.range);
+    this._range = TREND_RANGES.includes(range) ? range : 30;
+  }
+
+  _dataKey() {
+    return [this._prefix, this._config.energy, this._range, dayKey(new Date())].join("|");
+  }
+
+  async _fetch() {
+    const end = startOfDay(new Date());
+    const start = addDays(end, -this._range);
+    const lastYear = (d) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate());
+    const series = this._series();
+    const ids = series.usage.flatMap((s) => s.ids);
+    const [now, before] = await Promise.all([
+      this._statistics(start, end, ids, "hour"),
+      this._statistics(lastYear(start), lastYear(end), ids, "hour"),
+    ]);
+    const profile = (result) => {
+      const perHour = Array(24).fill(0);
+      const perWeekday = Array(7).fill(0);
+      const days = new Set();
+      const weekdayDays = Array.from({ length: 7 }, () => new Set());
+      for (const id of ids) {
+        for (const row of result[id] || []) {
+          const d = rowStart(row);
+          const v = row.change ?? 0;
+          const key = dayKey(d);
+          const weekday = (d.getDay() + 6) % 7; // Monday first
+          perHour[d.getHours()] += v;
+          perWeekday[weekday] += v;
+          days.add(key);
+          weekdayDays[weekday].add(key);
+        }
+      }
+      if (!days.size) return null;
+      return {
+        days: days.size,
+        hour: perHour.map((v) => v / days.size),
+        weekday: perWeekday.map((v, i) => (weekdayDays[i].size ? v / weekdayDays[i].size : null)),
+        perDay: perHour.reduce((a, v) => a + v, 0) / days.size,
+      };
+    };
+    return { unit: series.unit, now: profile(now), before: profile(before) };
+  }
+
+  _body() {
+    const hass = this._hass;
+    const ranges = TREND_RANGES.map((r) => [r, t(hass, `range_${r}`)]);
+    let html = this._header(t(hass, "trend_title"), this._tabs(ranges, this._range, "range"));
+    const status = this._status();
+    if (status) return html + status;
+    const { now, before, unit } = this._data;
+    if (!now) return html + `<div class="notice">${t(hass, "no_data")}</div>`;
+
+    const peak = now.hour.indexOf(Math.max(...now.hour));
+    html += `<div class="summary">
+      <div><div class="label">${t(hass, "avg_per_day")}</div><div class="big">${usageText(hass, now.perDay, unit)}</div>
+        ${before ? `<div class="sub">${t(hass, "last_year_period")}: ${usageText(hass, before.perDay, unit)} (${pctText(hass, now.perDay, before.perDay)})</div>` : ""}</div>
+      <div><div class="label">${t(hass, "peak_hour")}</div><div class="big">${pad2(peak)}:00</div>
+        <div class="sub">${usageText(hass, now.hour[peak], unit)}</div></div>
+    </div>`;
+
+    const hourSeries = [{ points: now.hour.map((y, x) => ({ x, y })) }];
+    if (before) hourSeries.push({ points: before.hour.map((y, x) => ({ x, y })), dashed: true });
+    const line = renderLineChart(hass, {
+      series: hourSeries,
+      xMin: 0,
+      xMax: 23,
+      xTicks: [0, 3, 6, 9, 12, 15, 18, 21].map((x) => ({ x, label: `${pad2(x)}:00` })),
+      axis: this._usageAxis(unit),
+    });
+    this._line = line.layout;
+    const legend = `<span class="dot s-main"></span>${t(hass, "this_period")}${before ? `<span class="dot s-prev"></span>${t(hass, "last_year_period")}` : ""}`;
+    html += `<div class="chart-head">${t(hass, "avg_per_hour")}${legend}</div><div class="line-chart">${line.html}</div>`;
+
+    const weekdayNames = Array.from({ length: 7 }, (_, i) =>
+      new Intl.DateTimeFormat(locale(hass), { weekday: "short" }).format(new Date(2024, 0, 1 + i)),
+    );
+    const groups = [[{ values: now.weekday, cls: "s-main" }]];
+    if (before) groups.push([{ values: before.weekday, cls: "s-prev" }]);
+    const bars = renderBarChart(hass, { n: 7, groups, tick: (i) => weekdayNames[i], axis: this._usageAxis(unit) });
+    this._bars = bars.layout;
+    this._weekdayNames = weekdayNames;
+    html += `<div class="chart-head">${t(hass, "avg_per_weekday")}</div><div class="bar-chart">${bars.html}</div>`;
+    return html;
+  }
+
+  _afterRender() {
+    const hass = this._hass;
+    this._on(".tab[data-range]", (el) => {
+      this._range = Number(el.dataset.range);
+      this._hover = null;
+      this._update();
+    });
+    if (!this._data || this._data.error || !this._data.now) return;
+    const { now, before, unit } = this._data;
+    bindLineTooltip(this.shadowRoot.querySelector(".line-chart .chart-wrap"), this._line, (i) => {
+      const rows = [[t(hass, "this_period"), usageText(hass, now.hour[i], unit), "s-main"]];
+      if (before) rows.push([t(hass, "last_year_period"), usageText(hass, before.hour[i], unit), "s-prev"]);
+      return `<div class="tip-title">${pad2(i)}:00 – ${pad2((i + 1) % 24)}:00</div>${tipRows(rows)}`;
+    });
+    bindBarTooltip(this, this.shadowRoot.querySelector(".bar-chart .chart-wrap"), this._bars, (i) => {
+      const rows = [[t(hass, "this_period"), usageText(hass, now.weekday[i], unit), "s-main"]];
+      if (before) rows.push([t(hass, "last_year_period"), usageText(hass, before.weekday[i], unit), "s-prev"]);
+      return `<div class="tip-title">${esc(this._weekdayNames[i])}</div>${tipRows(rows)}`;
+    });
+  }
+}
+
+// --- Live ------------------------------------------------------------------
+
+const LIVE_RANGES = [1, 6, 24];
+const LIVE_RENDER_MS = 5000;
+const LIVE_MAX_POINTS = 720;
+const LIVE_GAS_REFRESH_MS = 5 * 60 * 1000;
+
+function findPowerSensor(hass) {
+  const ids = Object.keys(hass?.states || {}).filter((id) => {
+    const state = hass.states[id];
+    return id.startsWith("sensor.") && state.attributes?.device_class === "power";
+  });
+  return (
+    ids.find((id) => id.includes("currently_delivered") && !id.includes("phase")) ||
+    ids.find((id) => id.includes("power_consumption")) ||
+    ""
+  );
+}
+
+class EnergyContractLiveCard extends ContractCardBase {
+  static defaults = { range: 1 };
+
+  static editorSchema(hass) {
+    return [
+      ...super.editorSchema(hass),
+      { name: "power_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
+      {
+        name: "range",
+        selector: {
+          select: { mode: "dropdown", options: LIVE_RANGES.map((r) => ({ value: String(r), label: t(hass, "hours_n", { n: r }) })) },
+        },
+      },
+    ];
+  }
+
+  _configChanged() {
+    const range = Number(this._config.range);
+    this._range = LIVE_RANGES.includes(range) ? range : 1;
+  }
+
+  connectedCallback() {
+    this._timer = setInterval(() => {
+      if (this._gas) this._reload();
+      else this._update();
+    }, this._gas ? LIVE_GAS_REFRESH_MS : LIVE_RENDER_MS);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+  }
+
+  get _powerEntity() {
+    return this._config.power_entity || findPowerSensor(this._hass);
+  }
+
+  _dataKey() {
+    return [this._prefix, this._config.energy, this._range, this._gas ? "" : this._powerEntity].join("|");
+  }
+
+  async _fetch() {
+    const end = new Date();
+    const start = new Date(end.getTime() - this._range * 3600000);
+    if (this._gas) {
+      const ids = this._meterIds("prijs_gas");
+      const period = this._range <= 6 ? "5minute" : "hour";
+      const result = await this._statistics(start, end, ids, period);
+      const step = period === "hour" ? 3600000 : 300000;
+      const buckets = new Map();
+      for (const id of ids) {
+        for (const row of result[id] || []) {
+          const time = Math.floor(rowStart(row).getTime() / step) * step;
+          buckets.set(time, (buckets.get(time) || 0) + (row.change ?? 0));
+        }
+      }
+      const first = Math.ceil(start.getTime() / step) * step;
+      const slots = [];
+      for (let time = first; time < end.getTime(); time += step) slots.push({ time, value: buckets.has(time) ? buckets.get(time) : null });
+      return { gas: true, start, end, step, slots };
+    }
+    const entity = this._powerEntity;
+    if (!entity) return { power: null };
+    const result = await this._hass.callWS({
+      type: "history/history_during_period",
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      entity_ids: [entity],
+      minimal_response: true,
+      no_attributes: true,
+      significant_changes_only: false,
+    });
+    const points = (result[entity] || [])
+      .map((s) => ({ x: ((s.lu ?? s.lc) || 0) * 1000, y: parseFloat(s.s) }))
+      .filter((p) => p.x && Number.isFinite(p.y));
+    return { power: entity, points };
+  }
+
+  _extraSignature() {
+    if (this._gas) return this._hass.states[this._eid("kosten_gas_vandaag")]?.state;
+    // Live points are appended on every state change; repaint at most every few seconds.
+    const entity = this._powerEntity;
+    const state = entity ? this._hass.states[entity] : undefined;
+    if (state && this._data?.points) {
+      const x = Date.parse(state.last_updated);
+      const y = parseFloat(state.state);
+      const points = this._data.points;
+      if (Number.isFinite(y) && (!points.length || x > points[points.length - 1].x)) points.push({ x, y });
+    }
+    return Math.floor(Date.now() / LIVE_RENDER_MS);
+  }
+
+  _body() {
+    const hass = this._hass;
+    const ranges = LIVE_RANGES.map((r) => [r, t(hass, "hours_n", { n: r })]);
+    let html = this._header(t(hass, "live_title"), this._tabs(ranges, this._range, "range"));
+    const costId = this._eid(this._gas ? "kosten_gas_vandaag" : "kosten_stroom_vandaag");
+    const costToday = stateNumber(hass, costId);
+    const status = this._status();
+
+    if (this._gas) {
+      const total = this._data && !this._data.error ? sumOf(this._data.slots.map((s) => s.value)) : null;
+      html += `<div class="summary">
+        <div><div class="label">${esc(t(hass, "in_range", { range: t(hass, "hours_n", { n: this._range }) }))}</div><div class="big">${usageText(hass, total, "m³")}</div></div>
+        <div class="clickable" data-entity="${costId}"><div class="label">${t(hass, "today_cost")}</div><div class="big">${money(hass, costToday)}</div></div>
+      </div>`;
+      if (status) return html + status;
+      const { slots, step } = this._data;
+      const fmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit" });
+      const every = Math.max(1, Math.round(slots.length / 6));
+      const chart = renderBarChart(hass, {
+        n: Math.max(1, slots.length),
+        groups: [[{ values: slots.map((s) => s.value), cls: "s-main" }]],
+        tick: (i) => (slots[i] && i % every === 0 ? fmt.format(new Date(slots[i].time)) : ""),
+        axis: this._usageAxis("m³"),
+      });
+      this._chartLayout = chart.layout;
+      this._slotTitle = (i) => `${fmt.format(new Date(slots[i].time))} – ${fmt.format(new Date(slots[i].time + step))}`;
+      return html + `<div class="chart-head">${t(hass, "gas")}</div>${chart.html}`;
+    }
+
+    const entity = this._powerEntity;
+    if (!entity) return html + `<div class="notice">${t(hass, "no_power")}</div>`;
+    const state = hass.states[entity];
+    const unit = state?.attributes?.unit_of_measurement || "W";
+    const current = stateNumber(hass, entity);
+    html += `<div class="summary">
+      <div class="clickable" data-entity="${entity}"><div class="label">${t(hass, "now")}</div><div class="big">${current === null ? "–" : `${number(hass, current, unit === "W" ? 0 : 2)} ${esc(unit)}`}</div></div>
+      <div class="clickable" data-entity="${costId}"><div class="label">${t(hass, "today_cost")}</div><div class="big">${money(hass, costToday)}</div></div>
+    </div>`;
+    if (status) return html + status;
+    const end = Date.now();
+    const start = end - this._range * 3600000;
+    const points = this._data.points.filter((p) => p.x >= start - 600000);
+    if (!points.length) return html + `<div class="notice">${t(hass, "no_history", { entity: esc(entity) })}</div>`;
+    let stepped = [];
+    if (points.length > LIVE_MAX_POINTS) {
+      // Many updates (DSMR sends every second): keep the peak per time slot so spikes stay visible.
+      const slot = (end - start) / LIVE_MAX_POINTS;
+      const peaks = new Map();
+      for (const p of points) {
+        const k = Math.floor((Math.max(p.x, start) - start) / slot);
+        if (!peaks.has(k) || p.y > peaks.get(k)) peaks.set(k, p.y);
+      }
+      stepped = [...peaks].sort((a, b) => a[0] - b[0]).map(([k, y]) => ({ x: start + k * slot, y }));
+    } else {
+      // Step line: a value holds until the next state change.
+      points.forEach((p, i) => {
+        const x = Math.max(p.x, start);
+        if (i) stepped.push({ x, y: points[i - 1].y });
+        stepped.push({ x, y: p.y });
+      });
+    }
+    stepped.push({ x: end, y: points[points.length - 1].y });
+    const fmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit" });
+    const xTicks = [0, 1, 2, 3, 4].map((k) => {
+      const x = start + ((end - start) * k) / 4;
+      return { x, label: fmt.format(new Date(x)) };
+    });
+    const line = renderLineChart(hass, {
+      series: [{ points: stepped }],
+      xMin: start,
+      xMax: end,
+      xTicks,
+      axis: (v, max) =>
+        unit === "W" && max >= 1000 ? `${number(hass, v / 1000, max >= 10000 ? 0 : 1)} kW` : `${number(hass, v, unit === "W" ? 0 : 2)} ${unit}`,
+    });
+    this._line = line.layout;
+    this._lineUnit = unit;
+    this._timeFmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    return html + `<div class="line-chart">${line.html}</div>`;
+  }
+
+  _afterRender() {
+    const hass = this._hass;
+    this._on(".tab[data-range]", (el) => {
+      this._range = Number(el.dataset.range);
+      this._hover = null;
+      this._update();
+    });
+    this.shadowRoot.querySelectorAll(".clickable").forEach((el) =>
+      el.addEventListener("click", () => {
+        const event = new Event("hass-more-info", { bubbles: true, composed: true });
+        event.detail = { entityId: el.dataset.entity };
+        this.dispatchEvent(event);
+      }),
+    );
+    if (!this._data || this._data.error) return;
+    if (this._gas && this._chartLayout && this._data.slots?.length) {
+      const slots = this._data.slots;
+      bindBarTooltip(this, this.shadowRoot.querySelector(".chart-wrap"), this._chartLayout, (i) =>
+        `<div class="tip-title">${esc(this._slotTitle(i))}</div>${tipRows([[t(hass, "gas"), usageText(hass, slots[i].value, "m³"), "s-main"]])}`,
+      );
+    } else if (!this._gas && this._line) {
+      bindLineTooltip(this.shadowRoot.querySelector(".line-chart .chart-wrap"), this._line, (_i, p) =>
+        `<div class="tip-title">${esc(this._timeFmt.format(new Date(p.x)))}</div>${tipRows([
+          [t(hass, "power"), `${number(hass, p.y, this._lineUnit === "W" ? 0 : 2)} ${this._lineUnit}`, "s-main"],
+        ])}`,
+      );
+    }
+  }
+}
+
+function levelSchema(hass) {
+  return {
+    name: "level",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: ["day", "month", "year"].map((level) => ({ value: level, label: t(hass, level) })),
+      },
+    },
+  };
+}
+
+// Editor for the extra cards: the schema comes from the card class.
+class EnergyContractSimpleEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _render() {
+    if (!this._hass || !this._config || !this.schemaFor) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (schema) => t(this._hass, `editor_${schema.name}`);
+      this._form.addEventListener("value-changed", (ev) => {
+        const event = new Event("config-changed", { bubbles: true, composed: true });
+        event.detail = { config: { ...this._config, ...ev.detail.value } };
+        this.dispatchEvent(event);
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = this.schemaFor(this._hass);
+    const data = { ...(this.defaults || {}), ...this._config };
+    for (const key of ["range"]) if (data[key] !== undefined) data[key] = String(data[key]);
+    this._form.data = data;
+  }
+}
+
+const EXTRA_STYLE = `<style>
+  ha-card { --series: var(--energy-grid-consumption-color, #488fc2); }
+  ha-card.gas { --series: var(--energy-gas-color, #8e021b); }
+  .s-main { fill: var(--series); background: var(--series); }
+  .s-low { fill: var(--series); fill-opacity: 0.5; background: color-mix(in srgb, var(--series) 50%, transparent); }
+  .s-prev { fill: var(--series); fill-opacity: 0.45; background: color-mix(in srgb, var(--series) 45%, transparent); }
+  .nav-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .nav { display: flex; align-items: center; gap: 6px; }
+  .nav-label { font-size: 14px; font-weight: 500; min-width: 120px; text-align: center; }
+  .nav-btn { font: inherit; font-size: 18px; line-height: 1; border: none; background: none; color: var(--primary-text-color);
+    cursor: pointer; padding: 2px 10px; border-radius: 12px; }
+  .nav-btn:disabled { color: var(--disabled-text-color, #bdbdbd); cursor: default; }
+  .nav-btn:not(:disabled):hover, .link:hover { background: var(--secondary-background-color); }
+  .nav-title { display: inline-flex; align-items: center; font-size: 13px; color: var(--secondary-text-color); min-width: 80px; }
+  .nav-title .dot { margin: 0 6px 0 0; }
+  .link { font: inherit; font-size: 12px; border: none; background: none; color: var(--primary-color); cursor: pointer;
+    padding: 4px 8px; border-radius: 12px; }
+  .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 4px; }
+  .summary .label { margin-top: 0; }
+  .big { font-size: 24px; font-weight: 500; line-height: 1.3; }
+  .sub { font-size: 12px; color: var(--secondary-text-color); }
+  .compare-table { width: 100%; border-collapse: collapse; margin: 12px 0 4px; font-size: 13px; }
+  .compare-table th { font-weight: 400; color: var(--secondary-text-color); text-align: right; padding: 4px; font-size: 12px; }
+  .compare-table th:first-child, .compare-table td:first-child { text-align: left; }
+  .compare-table td { text-align: right; padding: 4px; border-top: 1px solid var(--divider-color); }
+  .compare-table th .dot { margin: 0 4px 0 0; }
+  .compare-table .down { color: var(--success-color, #43a047); }
+  .compare-table .up { color: var(--error-color, #db4437); }
+  .chart .line { fill: none; stroke: var(--series); stroke-width: 1.5; stroke-linejoin: round; }
+  .chart .line.dashed { stroke-dasharray: 4 3; stroke-opacity: 0.6; }
+  .chart .line-area { fill: var(--series); fill-opacity: 0.15; stroke: none; }
+  .chart .line-hit { fill: transparent; cursor: crosshair; }
+  .chart .hover-line { stroke: var(--secondary-text-color); stroke-width: 0.5; stroke-dasharray: 2 2; }
+  .chart .hover-dot { fill: var(--series); stroke: var(--card-background-color, #fff); stroke-width: 1; }
+</style>`;
+
+// ---------------------------------------------------------------------------
+// Registration
+// ---------------------------------------------------------------------------
+
+const EXTRA_CARDS = [
+  ["energy-contract-archive-card", EnergyContractArchiveCard, "archive_title", "archive_description"],
+  ["energy-contract-compare-card", EnergyContractCompareCard, "compare_title", "compare_description"],
+  ["energy-contract-trend-card", EnergyContractTrendCard, "trend_title", "trend_description"],
+  ["energy-contract-live-card", EnergyContractLiveCard, "live_title", "live_description"],
+];
+
 if (!customElements.get("energy-contract-card")) {
   customElements.define("energy-contract-card", EnergyContractCard);
   customElements.define("energy-contract-card-editor", EnergyContractCardEditor);
+  customElements.define("energy-contract-simple-editor", EnergyContractSimpleEditor);
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "energy-contract-card",
@@ -957,5 +2175,15 @@ if (!customElements.get("energy-contract-card")) {
     preview: true,
     documentationURL: "https://github.com/poudenes/DSMR-Integration-HA",
   });
+  for (const [tag, cls, title, description] of EXTRA_CARDS) {
+    customElements.define(tag, cls);
+    window.customCards.push({
+      type: tag,
+      name: `DSMR Energy/Gas Costs – ${STRINGS.nl[title]}`,
+      description: STRINGS.nl[description],
+      preview: true,
+      documentationURL: "https://github.com/poudenes/DSMR-Integration-HA",
+    });
+  }
   console.info(`%c ENERGY-CONTRACT-CARD %c ${CARD_VERSION} `, "background:#488fc2;color:#fff", "");
 }

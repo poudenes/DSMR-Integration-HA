@@ -29,6 +29,43 @@ show_tariffs: true       # lopende tarieven en resterende contractdagen
 
 Alle opties zijn ook in de visuele editor in te stellen. Tik op een bedrag om de bijbehorende sensor te openen.
 
+### Extra cards
+
+Vier extra cards, elk voor stroom of gas (`energy: electricity | gas`). Ook die staan in de
+cardkiezer en hebben een visuele editor.
+
+| Card | Wat |
+|---|---|
+| `custom:energy-contract-archive-card` | verbruik en kosten per uur (dag), per dag (maand) of per maand (jaar); blader met ‹ › door de geschiedenis |
+| `custom:energy-contract-compare-card` | twee periodes naast elkaar met verbruik, kosten en het verschil |
+| `custom:energy-contract-trend-card` | gemiddeld verbruik per uur en per weekdag over 7 dagen, 30 dagen of 1 jaar, met vorig jaar als stippellijn |
+| `custom:energy-contract-live-card` | stroom: actueel vermogen van de laatste 1, 6 of 24 uur; gas: verbruik per 5 minuten of per uur |
+
+```yaml
+type: custom:energy-contract-archive-card
+entry: 3_jaar_zeker
+energy: electricity      # of gas
+level: month             # day | month | year (archive en compare)
+```
+
+```yaml
+type: custom:energy-contract-trend-card
+entry: 3_jaar_zeker
+energy: gas
+range: 30                # 7 | 30 | 365
+```
+
+```yaml
+type: custom:energy-contract-live-card
+entry: 3_jaar_zeker
+energy: electricity
+power_entity: sensor.dsmr_reading_electricity_currently_delivered   # optioneel, wordt anders gezocht
+range: 1                 # 1 | 6 | 24 uur
+```
+
+De live-card voor stroom gebruikt de geschiedenis van de vermogenssensor; die moet dus door de
+recorder worden bewaard.
+
 ## Versies
 
 Versienummers volgen [Semantic Versioning](https://semver.org/lang/nl/); zie [CHANGELOG.md](CHANGELOG.md).

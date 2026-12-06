@@ -14,6 +14,24 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+### Toegevoegd
+
+Vier nieuwe cards, elk voor stroom of gas, met visuele editor en tooltip (aanwijzen of tikken):
+
+- **Archief** (`custom:energy-contract-archive-card`): verbruik en kosten per uur, dag of maand;
+  blader met ‹ › door de geschiedenis, met een knop terug naar vandaag. Stroom gestapeld in
+  normaal en dal.
+- **Vergelijken** (`custom:energy-contract-compare-card`): twee vrij te kiezen periodes naast
+  elkaar (standaard: nu tegenover vorig jaar) met verbruik, kosten, het verschil en een grafiek.
+- **Trend** (`custom:energy-contract-trend-card`): gemiddeld verbruik per uur van de dag en per
+  weekdag over 7 dagen, 30 dagen of 1 jaar, met dezelfde periode vorig jaar als stippellijn,
+  plus gemiddelde per dag en piekuur.
+- **Live** (`custom:energy-contract-live-card`): stroom toont het actuele vermogen en de lijn van
+  de laatste 1, 6 of 24 uur (pieken blijven zichtbaar); gas toont het verbruik per 5 minuten of
+  per uur. De vermogenssensor wordt automatisch gezocht of is in te stellen.
+
 ## [0.4.0] - 2026-12-06
 
 ### Toegevoegd
@@ -149,7 +167,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.3.0...v0.3.1
