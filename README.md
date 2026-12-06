@@ -1,0 +1,13 @@
+# Energiecontract (Home Assistant)
+
+Custom integration om de gegevens van je energiecontract in te voeren en daaruit automatisch
+prijssensoren (voor het Energie-dashboard), kostensensoren (dag / maand / jaar) en een
+Lovelace-card te maken. Werkt met elke bron van meterstanden (native DSMR, P1-dongle, DSMR Reader).
+
+> 🚧 In ontwikkeling — zie [SPEC.md](SPEC.md) voor het ontwerp.
+
+## Installatie (HACS)
+
+1. HACS → Integraties → ⋮ → *Custom repositories* → `https://github.com/poudenes/DSMR-Integration-HA` (type: Integration).
+2. Installeer **Energiecontract** en herstart Home Assistant.
+3. Instellingen → Apparaten & diensten → *Integratie toevoegen* → **Energiecontract**.
