@@ -32,6 +32,12 @@ class TariffUpdateRepairFlow(RepairsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        """Entry point; the repairs manager passes the issue data as input here."""
+        return await self.async_step_electricity()
+
+    async def async_step_electricity(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
         """Electricity tariffs."""
         if (entry := self.hass.config_entries.async_get_entry(self._entry_id)) is None:
             return self.async_abort(reason="entry_not_found")
@@ -41,7 +47,7 @@ class TariffUpdateRepairFlow(RepairsFlow):
             return await self.async_step_gas()
 
         return self.async_show_form(
-            step_id="init",
+            step_id="electricity",
             data_schema=self.add_suggested_values_to_schema(elec_schema(), entry.options),
             description_placeholders={"name": entry.title},
         )

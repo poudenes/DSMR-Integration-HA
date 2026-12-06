@@ -224,7 +224,7 @@
       "title": "{name}: werk de tarieven voor {year} bij",
       "fix_flow": {
         "step": {
-          "init": {
+          "electricity": {
             "title": "Tarieven stroom",
             "description": "Controleer de tarieven van **{name}** (incl. btw). Ze gelden vanaf het moment van opslaan.",
             "data": {

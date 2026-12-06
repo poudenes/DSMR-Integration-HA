@@ -280,7 +280,8 @@ class EnergyContractConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             name = user_input[CONF_NAME].strip()
             unique_id = slugify(name)
-            if not unique_id:
+            # HA's slugify() returns "unknown" for names without letters/digits.
+            if not any(ch.isalnum() for ch in name):
                 errors[CONF_NAME] = "invalid_name"
             elif unique_id in self._async_current_ids():
                 errors[CONF_NAME] = "already_configured"

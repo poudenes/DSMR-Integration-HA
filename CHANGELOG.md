@@ -14,6 +14,20 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-06
+
+### Opgelost
+
+- Repareren van de melding "tarieven bijwerken per 1 januari" sloeg het stroomscherm over
+  en sloeg alleen de gastarieven op.
+- Een contractnaam zonder letters of cijfers (bv. `!!!`) werd niet geweigerd.
+
+### Toegevoegd
+
+- Testsuite (56 tests) voor rekenmodel, config flow, options flow, coordinator/sensoren
+  en repairs, met `pytest-homeassistant-custom-component`.
+- CI-workflow met HACS-validatie, Hassfest en de tests bij elke push.
+
 ## [0.1.0] - 2026-12-06
 
 Eerste versie.
@@ -39,5 +53,6 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/poudenes/DSMR-Integration-HA/releases/tag/v0.1.0

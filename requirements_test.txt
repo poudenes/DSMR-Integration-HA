@@ -1,0 +1,3 @@
+# Latest release at the time of writing; pins homeassistant==2026.10.4
+# (no 2026.11 build published yet). Bump when a newer one is available.
+pytest-homeassistant-custom-component==0.13.375

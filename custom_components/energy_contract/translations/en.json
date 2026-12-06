@@ -224,7 +224,7 @@
       "title": "{name}: update the tariffs for {year}",
       "fix_flow": {
         "step": {
-          "init": {
+          "electricity": {
             "title": "Electricity tariffs",
             "description": "Check the tariffs of **{name}** (incl. VAT). They apply from the moment you save.",
             "data": {
