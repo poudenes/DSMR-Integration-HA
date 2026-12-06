@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import CURRENCY_EURO, UnitOfEnergy, UnitOfTime, UnitOfVolume
+from homeassistant.const import UnitOfEnergy, UnitOfTime, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -35,8 +35,12 @@ from .model import (
     PeriodTotals,
 )
 
-PRICE_UNIT_KWH = f"{CURRENCY_EURO}/{UnitOfEnergy.KILO_WATT_HOUR}"
-PRICE_UNIT_M3 = f"{CURRENCY_EURO}/{UnitOfVolume.CUBIC_METERS}"
+# ISO 4217 code, as expected by the monetary device class and the Energy
+# dashboard price validation (not the "€" symbol).
+CURRENCY = "EUR"
+
+PRICE_UNIT_KWH = f"{CURRENCY}/{UnitOfEnergy.KILO_WATT_HOUR}"
+PRICE_UNIT_M3 = f"{CURRENCY}/{UnitOfVolume.CUBIC_METERS}"
 
 COST_TOTAL = "total"
 
@@ -109,7 +113,7 @@ VALUE_SENSORS: tuple[EnergyContractSensorDescription, ...] = (
         key="fixed_per_day",
         object_id="vaste_kosten_per_dag",
         device_class=SensorDeviceClass.MONETARY,
-        native_unit_of_measurement=CURRENCY_EURO,
+        native_unit_of_measurement=CURRENCY,
         suggested_display_precision=4,
         value_fn=lambda c: round(c.fixed_day(), 6),
     ),
@@ -174,7 +178,7 @@ class EnergyContractCostSensor(EnergyContractEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
-    _attr_native_unit_of_measurement = CURRENCY_EURO
+    _attr_native_unit_of_measurement = CURRENCY
     _attr_suggested_display_precision = 2
 
     def __init__(
