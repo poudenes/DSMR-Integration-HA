@@ -70,7 +70,8 @@ recorder worden bewaard.
 
 Elke card (ook de hoofdcard) heeft de optie `accent_color`: elke CSS-kleur, bijvoorbeeld
 `"rgb(77, 34, 179)"`, `"#FF7A59"` of `var(--primary-color)`. Die kleurt de staven en lijnen,
-de actieve tab, de gekozen dag in de kalender en de laad-indicator. Zonder deze optie gebruiken
+de actieve tab, de gekozen dag in de kalender en de laad-indicator, en geeft de achtergrond
+een zachte gloed vanuit de rechterbovenhoek. Zonder deze optie gebruiken
 de cards de energiekleuren van je thema (stroom blauw, gas rood). De verdeling stroom / gas / vast
 in de hoofdcard houdt altijd die energiekleuren.
 

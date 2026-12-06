@@ -14,6 +14,13 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-06
+
+### Gewijzigd
+
+- Met `accent_color` krijgt ook de achtergrond van de card een zachte gloed in die kleur,
+  vanuit de rechterbovenhoek (zoals de Hevy-cards).
+
 ## [0.5.2] - 2026-12-06
 
 ### Toegevoegd
@@ -190,7 +197,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.4.0...v0.5.0
