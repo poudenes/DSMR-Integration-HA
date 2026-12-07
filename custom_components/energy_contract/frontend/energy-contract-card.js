@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.6";
+const CARD_VERSION = "0.6.7";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -121,11 +121,23 @@ function cssColor(value) {
   return esc(value);
 }
 
-// Optional accent_color. Returns a style attribute for ha-card.
-function accentStyle(config) {
-  const value = cssColor(config?.accent_color);
-  return value ? ` style="--ec-accent: ${value}"` : "";
+// Optional accent_color, plus extra CSS variables ({ "--name": colour option }).
+// Returns a style attribute for ha-card.
+function accentStyle(config, extra = {}) {
+  const vars = { "--ec-accent": config?.accent_color, ...extra };
+  const style = Object.entries(vars)
+    .map(([name, option]) => [name, cssColor(option)])
+    .filter(([, value]) => value)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join("; ");
+  return style ? ` style="${style}"` : "";
 }
+
+// Own colours for the two series of the compare and trend cards (instead of the accent).
+const SERIES_COLOR_SCHEMA = [
+  { name: "color_one", selector: { text: {} } },
+  { name: "color_two", selector: { text: {} } },
+];
 
 const ACCENT_SCHEMA = { name: "accent_color", selector: { text: {} } };
 
@@ -1019,6 +1031,8 @@ Object.assign(STRINGS.nl, {
   back_to_today: "Vandaag",
   editor_energy: "Energie",
   editor_show_fixed: "Vaste kosten van deze energiesoort tonen",
+  editor_color_one: "Kleur eerste periode (CSS, optioneel)",
+  editor_color_two: "Kleur tweede periode (CSS, optioneel)",
   fixed_costs: "Vaste kosten",
   fixed_short: "vast",
   cost_per_day: "Kosten per dag",
@@ -1070,6 +1084,8 @@ Object.assign(STRINGS.en, {
   back_to_today: "Today",
   editor_energy: "Energy",
   editor_show_fixed: "Show fixed costs of this energy type",
+  editor_color_one: "First period colour (CSS, optional)",
+  editor_color_two: "Second period colour (CSS, optional)",
   fixed_costs: "Fixed costs",
   fixed_short: "fixed",
   cost_per_day: "Cost per day",
@@ -1388,6 +1404,12 @@ class ContractCardBase extends HTMLElement {
     ];
   }
 
+  _cardStyle() {
+    const c = this._config;
+    const extra = this.constructor.seriesColors ? { "--ec-one": c.color_one, "--ec-two": c.color_two } : {};
+    return accentStyle(c, extra);
+  }
+
   // Fixed costs of this card's energy type next to the usage costs, when enabled.
   get _showFixed() {
     return Boolean(this._config?.show_fixed);
@@ -1605,7 +1627,7 @@ class ContractCardBase extends HTMLElement {
     const missing = this._missing();
     const body = missing ? `<div class="notice">${missing}</div>` : this._body();
     const loading = this._loading && this._data ? "is-loading" : "";
-    this.shadowRoot.innerHTML = `${STYLE}${EXTRA_STYLE}<ha-card class="${this._gas ? "gas" : "electricity"}"${accentStyle(this._config)}><div class="content ${loading}">${body}</div></ha-card>`;
+    this.shadowRoot.innerHTML = `${STYLE}${EXTRA_STYLE}<ha-card class="${this._gas ? "gas" : "electricity"}"${this._cardStyle()}><div class="content ${loading}">${body}</div></ha-card>`;
     if (missing) return;
     this._afterRender();
     this._bindPicker();
@@ -1928,9 +1950,10 @@ class EnergyContractArchiveCard extends ContractCardBase {
 class EnergyContractCompareCard extends ContractCardBase {
   static defaults = { level: "month" };
   static cacheable = true;
+  static seriesColors = true;
 
   static editorSchema(hass) {
-    return [...super.editorSchema(hass), levelSchema(hass)];
+    return [...super.editorSchema(hass), levelSchema(hass), ...SERIES_COLOR_SCHEMA];
   }
 
   _configChanged() {
@@ -2064,6 +2087,7 @@ const TREND_RANGES = [7, 30, 365];
 
 class EnergyContractTrendCard extends ContractCardBase {
   static defaults = { range: 30 };
+  static seriesColors = true;
 
   static editorSchema(hass) {
     return [
@@ -2072,6 +2096,7 @@ class EnergyContractTrendCard extends ContractCardBase {
         name: "range",
         selector: { select: { mode: "dropdown", options: TREND_RANGES.map((r) => ({ value: String(r), label: t(hass, `range_${r}`) })) } },
       },
+      ...SERIES_COLOR_SCHEMA,
     ];
   }
 
@@ -2541,6 +2566,11 @@ const EXTRA_STYLE = `<style>
   .chart .line-hit { fill: transparent; cursor: crosshair; }
   .chart .hover-line { stroke: var(--secondary-text-color); stroke-width: 0.5; stroke-dasharray: 2 2; }
   .chart .hover-dot { fill: var(--series); stroke: var(--card-background-color, #fff); stroke-width: 1; }
+  ha-card[style*="--ec-one"] .s-main { fill: var(--ec-one); background: var(--ec-one); }
+  ha-card[style*="--ec-one"] .chart .line:not(.dashed) { stroke: var(--ec-one); }
+  ha-card[style*="--ec-one"] .chart .line-area, ha-card[style*="--ec-one"] .chart .hover-dot { fill: var(--ec-one); }
+  ha-card[style*="--ec-two"] .s-prev { fill: var(--ec-two); fill-opacity: 1; background: var(--ec-two); }
+  ha-card[style*="--ec-two"] .chart .line.dashed { stroke: var(--ec-two); stroke-opacity: 1; }
 </style>`;
 
 // ---------------------------------------------------------------------------

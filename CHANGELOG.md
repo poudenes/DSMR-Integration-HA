@@ -14,6 +14,13 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-07
+
+### Toegevoegd
+
+- Vergelijken en Trend: de opties `color_one` en `color_two` om de kleuren van de eerste en
+  tweede periode los van `accent_color` te kiezen (staven, lijnen, legenda en tooltip).
+
 ## [0.6.6] - 2026-12-07
 
 ### Gewijzigd
@@ -276,7 +283,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.6...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.7...HEAD
+[0.6.7]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.3...v0.6.4

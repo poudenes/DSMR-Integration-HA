@@ -96,6 +96,18 @@ de actieve tab, de gekozen dag in de kalender en de laad-indicator, en geeft de 
 een zachte gloed vanuit de rechterbovenhoek. Zonder deze optie gebruiken
 de cards de energiekleuren van je thema (stroom blauw, gas rood).
 
+Vergelijken en Trend tonen twee reeksen: de eerste periode (Vergelijk / Deze periode) en de
+tweede (met / Vorig jaar). Standaard krijgen beide de accentkleur, de tweede lichter. Met
+`color_one` en `color_two` kies je ze los, bijvoorbeeld voor meer contrast:
+
+```yaml
+type: custom:energy-contract-compare-card
+entry: 3_jaar_zeker
+energy: electricity
+color_one: "#FFD600"
+color_two: "#29B6F6"
+```
+
 De verdeling stroom / gas / vast in de hoofdcard gebruikt standaard ook die energiekleuren.
 Met `elec_color`, `gas_color` en `fixed_color` kies je per onderdeel een eigen CSS-kleur:
 

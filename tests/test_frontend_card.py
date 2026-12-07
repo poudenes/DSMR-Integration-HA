@@ -41,7 +41,8 @@ def test_cards_support_accent_color() -> None:
     """Every card offers accent_color in its editor and applies it to ha-card."""
     card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
     assert 'name: "accent_color"' in card
-    assert card.count("${accentStyle(") == 3
+    assert card.count("${accentStyle(") == 2
+    assert "${this._cardStyle()}" in card
     assert "editor_accent_color" in card
 
 
@@ -50,6 +51,16 @@ def test_cards_show_own_fixed_costs() -> None:
     card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
     assert 'attributes?.[this._gas ? "gas" : "electricity"]' in card
     assert card.count("this._ownFixed(") == 3
+
+
+def test_compare_and_trend_series_colours() -> None:
+    """Compare and trend offer their own colours for both series."""
+    card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
+    assert card.count("static seriesColors = true") == 2
+    assert card.count("...SERIES_COLOR_SCHEMA") == 2
+    for key in ("color_one", "color_two"):
+        assert f'name: "{key}"' in card
+        assert card.count(f"editor_{key}:") == 2
 
 
 def test_main_card_breakdown_colours() -> None:
