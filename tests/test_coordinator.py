@@ -59,6 +59,9 @@ async def test_entities_created(hass: HomeAssistant, entry: MockConfigEntry) -> 
     assert value(hass, f"{PREFIX}_prijs_gas") == PRICE_GAS
     assert hass.states.get(f"{PREFIX}_prijs_gas").attributes["unit_of_measurement"] == "EUR/m³"
     assert value(hass, f"{PREFIX}_vaste_kosten_per_dag") == FIXED_DAY_365
+    split = hass.states.get(f"{PREFIX}_vaste_kosten_per_dag").attributes
+    assert split["electricity"] + split["gas"] == pytest.approx(FIXED_DAY_365, abs=1e-5)
+    assert split["electricity"] < 0
     assert value(hass, f"{PREFIX}_contract_dagen_resterend") == (date(2028, 5, 24) - date(2026, 12, 6)).days
     assert hass.states.get("binary_sensor.3_jaar_zeker_contract_loopt_af").state == "off"
 

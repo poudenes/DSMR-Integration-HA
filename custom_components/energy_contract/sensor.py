@@ -181,6 +181,10 @@ class EnergyContractValueSensor(EnergyContractEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Expose the meter entity and consumption history a price applies to."""
+        if self.entity_description.key == "fixed_per_day":
+            # Split per energy type, so cards can show each energy with its own fixed costs.
+            elec, gas = self.coordinator.fixed_day_split()
+            return {"electricity": round(elec, 6), "gas": round(gas, 6)}
         if (meter := self.entity_description.meter) is None:
             return None
         entry = self.coordinator.entry

@@ -16,6 +16,7 @@ from custom_components.energy_contract.model import (
     DeltaResult,
     evaluate_delta,
     fixed_day,
+    fixed_day_split,
     prices,
 )
 
@@ -37,6 +38,15 @@ def test_fixed_day_regular_and_leap_year() -> None:
     expected_leap = (9.499710 + 8.499040) * 12 / 366 + 1.248599 - 1.740245 + 0.656062
     assert leap == pytest.approx(expected_leap)
     assert leap < regular
+
+
+def test_fixed_day_split_puts_reduction_on_electricity() -> None:
+    """Electricity carries the tax reduction (negative here); both parts add up to the total."""
+    elec, gas = fixed_day_split(TARIFFS, date(2026, 12, 6))
+    assert elec == pytest.approx(9.499710 * 12 / 365 + 1.248599 - 1.740245)
+    assert gas == pytest.approx(8.499040 * 12 / 365 + 0.656062)
+    assert elec < 0 < gas
+    assert elec + gas == pytest.approx(FIXED_DAY_365, abs=1e-6)
 
 
 def test_fixed_day_without_reduction_is_about_2_50() -> None:

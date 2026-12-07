@@ -46,6 +46,7 @@ from .model import (
     Prices,
     evaluate_delta,
     fixed_day,
+    fixed_day_split,
     prices,
 )
 
@@ -129,6 +130,10 @@ class EnergyContractCoordinator:
     def fixed_day(self, day: date | None = None) -> float:
         """Fixed costs for ``day`` (default: today)."""
         return fixed_day(self.tariffs, day or dt_util.now().date())
+
+    def fixed_day_split(self, day: date | None = None) -> tuple[float, float]:
+        """Fixed costs for ``day`` (default: today) as (electricity, gas)."""
+        return fixed_day_split(self.tariffs, day or dt_util.now().date())
 
     @property
     def end_date(self) -> date | None:

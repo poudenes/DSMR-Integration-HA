@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.5";
+const CARD_VERSION = "0.6.6";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1018,7 +1018,7 @@ Object.assign(STRINGS.nl, {
   no_gas_stats: "Nog geen statistieken van {entity} in deze periode. Staat de sensor in de recorder? Na een herstart duurt het tot 5 minuten.",
   back_to_today: "Vandaag",
   editor_energy: "Energie",
-  editor_show_fixed: "Vaste kosten tonen (stroom en gas samen)",
+  editor_show_fixed: "Vaste kosten van deze energiesoort tonen",
   fixed_costs: "Vaste kosten",
   fixed_short: "vast",
   cost_per_day: "Kosten per dag",
@@ -1069,7 +1069,7 @@ Object.assign(STRINGS.en, {
   no_gas_stats: "No statistics for {entity} in this period yet. Is the sensor recorded? After a restart this takes up to 5 minutes.",
   back_to_today: "Today",
   editor_energy: "Energy",
-  editor_show_fixed: "Show fixed costs (electricity and gas together)",
+  editor_show_fixed: "Show fixed costs of this energy type",
   fixed_costs: "Fixed costs",
   fixed_short: "fixed",
   cost_per_day: "Cost per day",
@@ -1388,9 +1388,24 @@ class ContractCardBase extends HTMLElement {
     ];
   }
 
-  // Fixed costs (electricity and gas together) next to the usage costs, when enabled.
+  // Fixed costs of this card's energy type next to the usage costs, when enabled.
   get _showFixed() {
     return Boolean(this._config?.show_fixed);
+  }
+
+  // Share of the contract's fixed costs that belongs to this card's energy type, from the
+  // per-day split on the fixed-costs sensor (the tax reduction counts for electricity).
+  // Without that split (older integration) the cards show the whole amount.
+  _fixedShare() {
+    const state = this._hass?.states?.[this._eid("vaste_kosten_per_dag")];
+    const total = Number(state?.state);
+    const part = Number(state?.attributes?.[this._gas ? "gas" : "electricity"]);
+    if (!Number.isFinite(total) || !Number.isFinite(part) || Math.abs(total) < 1e-9) return 1;
+    return part / total;
+  }
+
+  _ownFixed(value) {
+    return value === null || value === undefined ? value : value * this._fixedShare();
   }
 
   // "+ fixed € 15,00 = € 61,23"
@@ -1493,7 +1508,7 @@ class ContractCardBase extends HTMLElement {
       usage,
       total: addArrays(usage.map((s) => s.values)),
       cost: bucketize(result, series.cost, frame),
-      fixed: bucketize(result, fixedIds, frame),
+      fixed: bucketize(result, fixedIds, frame).map((v) => this._ownFixed(v)),
     };
   }
 
@@ -2110,7 +2125,7 @@ class EnergyContractTrendCard extends ContractCardBase {
       const result = await this._statistics(start, end, [...series.cost, fixedId], "day");
       const days = new Set((result[series.cost[0]] || []).map((row) => dayKey(rowStart(row))));
       const total = (ids) => sumOf(ids.flatMap((id) => (result[id] || []).map((row) => row.change ?? 0)));
-      if (days.size) costs = { cost: (total(series.cost) || 0) / days.size, fixed: (total([fixedId]) || 0) / days.size };
+      if (days.size) costs = { cost: (total(series.cost) || 0) / days.size, fixed: this._ownFixed((total([fixedId]) || 0) / days.size) };
     }
     return { unit: series.unit, now: profile(now), before: profile(before), costs };
   }
@@ -2305,7 +2320,7 @@ class EnergyContractLiveCard extends ContractCardBase {
     const costId = this._eid(this._gas ? "kosten_gas_vandaag" : "kosten_stroom_vandaag");
     const costToday = stateNumber(hass, costId);
     const fixedSub = this._showFixed
-      ? `<div class="sub">${this._fixedLine(costToday, stateNumber(hass, this._eid("kosten_vast_vandaag")))}</div>`
+      ? `<div class="sub">${this._fixedLine(costToday, this._ownFixed(stateNumber(hass, this._eid("kosten_vast_vandaag"))))}</div>`
       : "";
     const status = this._status();
 

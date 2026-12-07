@@ -70,8 +70,16 @@ recorder worden bewaard.
 
 Archief, Vergelijken, Trend en Live tonen standaard alleen de verbruikskosten van stroom of gas.
 Met `show_fixed: true` komen de vaste kosten (vaste leveringskosten, netbeheer, min de
-vermindering energiebelasting) erbij, met het totaal. Dat zijn de vaste kosten van stroom en gas
-samen: tel een stroom- en een gascard dus niet bij elkaar op.
+vermindering energiebelasting) erbij, met het totaal. Elke card toont alleen de vaste kosten van
+zijn eigen energiesoort:
+
+- **stroom**: vastrecht stroom + netbeheer stroom − vermindering energiebelasting (zoals op de
+  jaarnota; dit kan negatief zijn);
+- **gas**: vastrecht gas + netbeheer gas.
+
+Stroom + gas samen is dus precies het totaal in de hoofdcard. De verdeling staat als attributen
+`electricity` en `gas` op de sensor `vaste_kosten_per_dag`; voor periodes met andere tarieven
+gebruiken de cards de verhouding van de huidige tarieven.
 
 ```yaml
 type: custom:energy-contract-archive-card

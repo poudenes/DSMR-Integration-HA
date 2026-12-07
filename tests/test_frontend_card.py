@@ -45,6 +45,13 @@ def test_cards_support_accent_color() -> None:
     assert "editor_accent_color" in card
 
 
+def test_cards_show_own_fixed_costs() -> None:
+    """Extra cards scale the contract's fixed costs to their own energy type."""
+    card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
+    assert 'attributes?.[this._gas ? "gas" : "electricity"]' in card
+    assert card.count("this._ownFixed(") == 3
+
+
 def test_main_card_breakdown_colours() -> None:
     """The main card lets the user colour electricity, gas and fixed costs."""
     card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")

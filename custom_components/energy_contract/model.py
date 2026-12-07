@@ -97,15 +97,25 @@ def days_in_year(day: date) -> int:
     return 366 if calendar.isleap(day.year) else 365
 
 
-def fixed_day(tariffs: Mapping[str, float], day: date) -> float:
-    """Fixed costs for one calendar day (tax reduction is negative)."""
-    monthly = tariffs[CONF_ELEC_FIXED_MONTH] + tariffs[CONF_GAS_FIXED_MONTH]
-    return (
-        monthly * 12 / days_in_year(day)
+def fixed_day_split(tariffs: Mapping[str, float], day: date) -> tuple[float, float]:
+    """Fixed costs for one calendar day as (electricity, gas).
+
+    The energy tax reduction belongs to electricity, as on the annual bill, so the
+    electricity part can be negative.
+    """
+    per_month = 12 / days_in_year(day)
+    elec = (
+        tariffs[CONF_ELEC_FIXED_MONTH] * per_month
         + tariffs[CONF_ELEC_GRID_DAY]
         + tariffs[CONF_ELEC_TAX_REDUCTION_DAY]
-        + tariffs[CONF_GAS_GRID_DAY]
     )
+    gas = tariffs[CONF_GAS_FIXED_MONTH] * per_month + tariffs[CONF_GAS_GRID_DAY]
+    return elec, gas
+
+
+def fixed_day(tariffs: Mapping[str, float], day: date) -> float:
+    """Fixed costs for one calendar day (tax reduction is negative)."""
+    return sum(fixed_day_split(tariffs, day))
 
 
 # ---------------------------------------------------------------------------
