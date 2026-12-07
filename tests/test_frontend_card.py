@@ -53,14 +53,16 @@ def test_cards_show_own_fixed_costs() -> None:
     assert card.count("this._ownFixed(") == 3
 
 
-def test_compare_and_trend_series_colours() -> None:
-    """Compare and trend offer their own colours for both series."""
+def test_series_colours() -> None:
+    """Compare and trend (periods) and archive (normal / low) offer their own series colours."""
     card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
-    assert card.count("static seriesColors = true") == 2
-    assert card.count("...SERIES_COLOR_SCHEMA") == 2
-    for key in ("color_one", "color_two"):
-        assert f'name: "{key}"' in card
-        assert card.count(f"editor_{key}:") == 2
+    assert card.count("static seriesColors = true") == 3
+    assert card.count('seriesColorSchema("period")') == 2
+    assert card.count('seriesColorSchema("tariff")') == 1
+    for kind in ("period", "tariff"):
+        for n in ("one", "two"):
+            assert card.count(f"editor_color_{n}_{kind}:") == 2
+    assert card.count("schema.labelKey ||") == 2
 
 
 def test_main_card_breakdown_colours() -> None:

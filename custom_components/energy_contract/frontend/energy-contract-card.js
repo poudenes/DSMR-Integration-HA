@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.7";
+const CARD_VERSION = "0.6.8";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -133,11 +133,11 @@ function accentStyle(config, extra = {}) {
   return style ? ` style="${style}"` : "";
 }
 
-// Own colours for the two series of the compare and trend cards (instead of the accent).
-const SERIES_COLOR_SCHEMA = [
-  { name: "color_one", selector: { text: {} } },
-  { name: "color_two", selector: { text: {} } },
-];
+// Own colours for the two series of a card (instead of the accent). ``kind`` picks the
+// editor labels: "period" (compare, trend) or "tariff" (archive: normal / low).
+function seriesColorSchema(kind) {
+  return ["one", "two"].map((n) => ({ name: `color_${n}`, labelKey: `editor_color_${n}_${kind}`, selector: { text: {} } }));
+}
 
 const ACCENT_SCHEMA = { name: "accent_color", selector: { text: {} } };
 
@@ -941,7 +941,7 @@ class EnergyContractCardEditor extends HTMLElement {
     if (!this._hass || !this._config) return;
     if (!this._form) {
       this._form = document.createElement("ha-form");
-      this._form.computeLabel = (schema) => t(this._hass, `editor_${schema.name}`);
+      this._form.computeLabel = (schema) => t(this._hass, schema.labelKey || `editor_${schema.name}`);
       this._form.addEventListener("value-changed", (ev) => {
         const event = new Event("config-changed", { bubbles: true, composed: true });
         event.detail = { config: { ...this._config, ...ev.detail.value } };
@@ -1031,8 +1031,10 @@ Object.assign(STRINGS.nl, {
   back_to_today: "Vandaag",
   editor_energy: "Energie",
   editor_show_fixed: "Vaste kosten van deze energiesoort tonen",
-  editor_color_one: "Kleur eerste periode (CSS, optioneel)",
-  editor_color_two: "Kleur tweede periode (CSS, optioneel)",
+  editor_color_one_period: "Kleur eerste periode (CSS, optioneel)",
+  editor_color_two_period: "Kleur tweede periode (CSS, optioneel)",
+  editor_color_one_tariff: "Kleur normaal (CSS, optioneel)",
+  editor_color_two_tariff: "Kleur dal (CSS, optioneel)",
   fixed_costs: "Vaste kosten",
   fixed_short: "vast",
   cost_per_day: "Kosten per dag",
@@ -1084,8 +1086,10 @@ Object.assign(STRINGS.en, {
   back_to_today: "Today",
   editor_energy: "Energy",
   editor_show_fixed: "Show fixed costs of this energy type",
-  editor_color_one: "First period colour (CSS, optional)",
-  editor_color_two: "Second period colour (CSS, optional)",
+  editor_color_one_period: "First period colour (CSS, optional)",
+  editor_color_two_period: "Second period colour (CSS, optional)",
+  editor_color_one_tariff: "Normal colour (CSS, optional)",
+  editor_color_two_tariff: "Low colour (CSS, optional)",
   fixed_costs: "Fixed costs",
   fixed_short: "fixed",
   cost_per_day: "Cost per day",
@@ -1832,9 +1836,12 @@ class ContractCardBase extends HTMLElement {
 class EnergyContractArchiveCard extends ContractCardBase {
   static defaults = { level: "month" };
   static cacheable = true;
+  static seriesColors = true;
 
-  static editorSchema(hass) {
-    return [...super.editorSchema(hass), levelSchema(hass)];
+  static editorSchema(hass, config = {}) {
+    // Normal and low only exist for electricity; gas has one series (the accent colour).
+    const colors = config.energy === "gas" ? [] : seriesColorSchema("tariff");
+    return [...super.editorSchema(hass), levelSchema(hass), ...colors];
   }
 
   _configChanged() {
@@ -1953,7 +1960,7 @@ class EnergyContractCompareCard extends ContractCardBase {
   static seriesColors = true;
 
   static editorSchema(hass) {
-    return [...super.editorSchema(hass), levelSchema(hass), ...SERIES_COLOR_SCHEMA];
+    return [...super.editorSchema(hass), levelSchema(hass), ...seriesColorSchema("period")];
   }
 
   _configChanged() {
@@ -2096,7 +2103,7 @@ class EnergyContractTrendCard extends ContractCardBase {
         name: "range",
         selector: { select: { mode: "dropdown", options: TREND_RANGES.map((r) => ({ value: String(r), label: t(hass, `range_${r}`) })) } },
       },
-      ...SERIES_COLOR_SCHEMA,
+      ...seriesColorSchema("period"),
     ];
   }
 
@@ -2485,7 +2492,7 @@ class EnergyContractSimpleEditor extends HTMLElement {
     if (!this._hass || !this._config || !this.schemaFor) return;
     if (!this._form) {
       this._form = document.createElement("ha-form");
-      this._form.computeLabel = (schema) => t(this._hass, `editor_${schema.name}`);
+      this._form.computeLabel = (schema) => t(this._hass, schema.labelKey || `editor_${schema.name}`);
       this._form.addEventListener("value-changed", (ev) => {
         const event = new Event("config-changed", { bubbles: true, composed: true });
         event.detail = { config: { ...this._config, ...ev.detail.value } };
@@ -2569,7 +2576,7 @@ const EXTRA_STYLE = `<style>
   ha-card[style*="--ec-one"] .s-main { fill: var(--ec-one); background: var(--ec-one); }
   ha-card[style*="--ec-one"] .chart .line:not(.dashed) { stroke: var(--ec-one); }
   ha-card[style*="--ec-one"] .chart .line-area, ha-card[style*="--ec-one"] .chart .hover-dot { fill: var(--ec-one); }
-  ha-card[style*="--ec-two"] .s-prev { fill: var(--ec-two); fill-opacity: 1; background: var(--ec-two); }
+  ha-card[style*="--ec-two"] .s-prev, ha-card[style*="--ec-two"] .s-low { fill: var(--ec-two); fill-opacity: 1; background: var(--ec-two); }
   ha-card[style*="--ec-two"] .chart .line.dashed { stroke: var(--ec-two); stroke-opacity: 1; }
 </style>`;
 

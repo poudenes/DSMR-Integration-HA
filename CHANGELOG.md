@@ -14,6 +14,13 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-07
+
+### Toegevoegd
+
+- Archief (stroom): `color_one` en `color_two` kleuren nu ook normaal en dal; in de editor
+  heten ze daar "Kleur normaal" en "Kleur dal".
+
 ## [0.6.7] - 2026-12-07
 
 ### Toegevoegd
@@ -283,7 +290,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.7...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.8...HEAD
+[0.6.8]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.7...v0.6.8
 [0.6.7]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.4...v0.6.5
