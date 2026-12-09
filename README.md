@@ -151,7 +151,8 @@ je door de geschiedenis, met Verbruik / Kosten wissel je tussen kWh en euro's.
   alles samen is precies de verbruikskosten van stroom; vaste kosten tellen niet mee.
 
 Alle areas en apparaten staan er altijd in, ook met 0. Klik op het diagram voor een groot
-overzicht met volledige namen; daar opent een klik op een apparaat de details.
+overzicht met volledige namen; daar opent een klik op een apparaat de details. Met `popup_opacity`
+(0–100%, standaard 100) maak je die popup doorzichtig.
 
 De card rekent alleen met statistieken, nooit met de huidige stand; negatieve sprongen of
 onmogelijk grote stappen van een meter worden genegeerd.

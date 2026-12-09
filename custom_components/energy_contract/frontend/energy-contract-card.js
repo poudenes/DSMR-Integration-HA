@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.7.1";
+const CARD_VERSION = "0.7.2";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1061,6 +1061,7 @@ Object.assign(STRINGS.nl, {
   editor_entities: "Losse energiesensoren",
   editor_exclude: "Uitsluiten",
   editor_total_entity: "Totaalsensor (optioneel; standaard het contract)",
+  editor_popup_opacity: "Dekking van de popup (100% = niet doorzichtig)",
 });
 
 Object.assign(STRINGS.en, {
@@ -1130,6 +1131,7 @@ Object.assign(STRINGS.en, {
   editor_entities: "Single energy sensors",
   editor_exclude: "Exclude",
   editor_total_entity: "Total sensor (optional; default the contract)",
+  editor_popup_opacity: "Popup opacity (100% = not see-through)",
 });
 
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -2552,7 +2554,7 @@ function shortLabel(text, max = 22) {
 }
 
 class EnergyContractFlowCard extends ContractCardBase {
-  static defaults = { level: "day", display: "usage" };
+  static defaults = { level: "day", display: "usage", popup_opacity: 100 };
   static cacheable = true;
 
   static getStubConfig(hass) {
@@ -2586,6 +2588,7 @@ class EnergyContractFlowCard extends ContractCardBase {
     schema.push(
       { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
       { name: "total_entity", selector: { entity: { filter: { domain: "sensor", device_class: "energy" } } } },
+      { name: "popup_opacity", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
     );
     return schema;
   }
@@ -2841,7 +2844,11 @@ class EnergyContractFlowCard extends ContractCardBase {
 
   _popup(d) {
     const hass = this._hass;
-    return `<div class="flow-popup" data-close>
+    const opacity = Number(this._config.popup_opacity);
+    const style = Number.isFinite(opacity) && this._config.popup_opacity !== "" && this._config.popup_opacity !== undefined
+      ? ` style="--ec-popup-opacity: ${Math.min(100, Math.max(0, opacity))}%"`
+      : "";
+    return `<div class="flow-popup" data-close${style}>
       <div class="flow-dialog" role="dialog" aria-modal="true" aria-label="${esc(t(hass, "flow_title"))}">
         <div class="flow-dialog-head">
           <span class="name">${esc(contractLabel(hass, this._prefix))} · ${esc(t(hass, "flow_title"))} · ${esc(d.frame.label)}</span>
@@ -3053,7 +3060,9 @@ const EXTRA_STYLE = `<style>
   .flow-popup { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.55); display: flex;
     align-items: center; justify-content: center; padding: 16px; }
   .flow-dialog { width: min(960px, 100%); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box;
-    background: var(--ha-card-background, var(--card-background-color, #1c1c1c)); color: var(--primary-text-color);
+    /* The page colour (solid; card backgrounds can be see-through), with optional popup_opacity. */
+    background: color-mix(in srgb, var(--primary-background-color, var(--card-background-color, #1c1c1c)) var(--ec-popup-opacity, 100%), transparent);
+    color: var(--primary-text-color);
     border-radius: var(--ha-card-border-radius, 12px); padding: 16px 20px 20px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   }
   .flow-dialog-head { display: flex; align-items: center; gap: 12px; }

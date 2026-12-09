@@ -14,6 +14,18 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-09
+
+### Opgelost
+
+- Verdeling: de popup was doorzichtig bij thema's met een transparante cardachtergrond. Hij
+  gebruikt nu de (dekkende) achtergrondkleur van het thema.
+
+### Toegevoegd
+
+- Verdeling: de optie `popup_opacity` (0–100%, standaard 100) om de popup toch doorzichtig te
+  maken.
+
 ## [0.7.1] - 2026-12-09
 
 ### Toegevoegd
@@ -321,7 +333,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.8...v0.7.0
 [0.6.8]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.7...v0.6.8
