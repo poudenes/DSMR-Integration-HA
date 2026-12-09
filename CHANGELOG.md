@@ -14,6 +14,24 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-09
+
+### Toegevoegd
+
+- Verdeling: klik op het diagram voor een groot overzicht in een popup, met volledige namen.
+  Daar opent een klik op een apparaat de details van die sensor; sluiten met ✕, Escape of
+  naast het venster klikken.
+
+### Opgelost
+
+- Verdeling: alle areas en apparaten zijn nu ook bij Dag en Maand te zien, ook als ze in die
+  periode 0 verbruikten (voorheen werden die weggelaten).
+
+- Verdeling: apparaten heten weer naar hun apparaat ("Fridge") in plaats van de algemene
+  sensornaam ("Consumption [kWh]").
+- Verdeling: areas die in YAML met hun naam zijn opgegeven, geven geen fouten meer in de editor
+  (het area-veld wordt dan verborgen; aanpassen kan in YAML).
+
 ## [0.7.0] - 2026-12-09
 
 ### Toegevoegd
@@ -303,7 +321,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.8...v0.7.0
 [0.6.8]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.7...v0.6.8
 [0.6.7]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.6...v0.6.7

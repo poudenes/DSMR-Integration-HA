@@ -150,6 +150,9 @@ je door de geschiedenis, met Verbruik / Kosten wissel je tussen kWh en euro's.
 - **Kosten**: per uur het verbruik maal de gemiddelde prijs van dat uur (normaal of dal), dus
   alles samen is precies de verbruikskosten van stroom; vaste kosten tellen niet mee.
 
+Alle areas en apparaten staan er altijd in, ook met 0. Klik op het diagram voor een groot
+overzicht met volledige namen; daar opent een klik op een apparaat de details.
+
 De card rekent alleen met statistieken, nooit met de huidige stand; negatieve sprongen of
 onmogelijk grote stappen van een meter worden genegeerd.
 

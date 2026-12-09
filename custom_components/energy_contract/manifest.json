@@ -17,5 +17,5 @@
   "issue_tracker": "https://github.com/poudenes/DSMR-Integration-HA/issues",
   "requirements": [],
   "single_config_entry": false,
-  "version": "0.7.0"
+  "version": "0.7.1"
 }

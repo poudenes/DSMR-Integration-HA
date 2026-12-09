@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.7.1";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1051,6 +1051,8 @@ Object.assign(STRINGS.nl, {
   flow_description: "Waar je stroom heen gaat: per area en apparaat, in kWh of euro's.",
   flow_head: "Per area en apparaat",
   flow_empty: "Kies in de editor areas of energiesensoren.",
+  flow_expand: "Klik voor een groot overzicht",
+  close: "Sluiten",
   unknown: "Onbekend",
   measured: "Gemeten",
   share: "Aandeel",
@@ -1118,6 +1120,8 @@ Object.assign(STRINGS.en, {
   flow_description: "Where your electricity goes: per area and device, in kWh or euros.",
   flow_head: "Per area and device",
   flow_empty: "Choose areas or energy sensors in the editor.",
+  flow_expand: "Click for a large view",
+  close: "Close",
   unknown: "Unknown",
   measured: "Measured",
   share: "Share",
@@ -2494,7 +2498,7 @@ const FLOW_WIDTH = 400;
 const FLOW_SLOT = 15; // minimum vertical room per node, so labels never overlap
 const FLOW_GAP = 4;
 const FLOW_NODE = 6;
-const FLOW_MIN = 0.005; // nodes below this (kWh or €) are left out
+const FLOW_MIN = 0.005; // "Unknown" below this (kWh or €) is left out
 
 // Area ids or objects ({ area, name, color, exclude }) from the config.
 function flowList(value) {
@@ -2528,7 +2532,8 @@ function flowEntityName(hass, id, names) {
   if (names?.[id]) return String(names[id]);
   const entry = hass.entities?.[id];
   const device = entry?.device_id ? hass.devices?.[entry.device_id] : null;
-  const name = entry?.name || device?.name_by_user || device?.name || hass.states[id]?.attributes?.friendly_name || id;
+  // The device name ("Switch Fridge"); the entity name alone is often generic ("Consumption [kWh]").
+  const name = device?.name_by_user || device?.name || hass.states[id]?.attributes?.friendly_name || entry?.name || id;
   return String(name).replace(/\s+/g, " ").trim();
 }
 
@@ -2556,6 +2561,8 @@ class EnergyContractFlowCard extends ContractCardBase {
 
   static editorSchema(hass, config = {}) {
     const plain = (value) => flowList(value).every((v) => typeof v === "string");
+    // The area picker only takes area ids; names (YAML) would show as errors.
+    const areaIds = (value) => plain(value) && flowList(value).every((v) => hass.areas?.[v]);
     const schema = [
       {
         name: "entry",
@@ -2572,7 +2579,7 @@ class EnergyContractFlowCard extends ContractCardBase {
       },
     ];
     // Objects (own names, groups) can only be edited in YAML; the pickers take plain ids.
-    if (plain(config.areas)) schema.push({ name: "areas", selector: { area: { multiple: true } } });
+    if (areaIds(config.areas)) schema.push({ name: "areas", selector: { area: { multiple: true } } });
     if (plain(config.entities)) {
       schema.push({ name: "entities", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } });
     }
@@ -2600,7 +2607,7 @@ class EnergyContractFlowCard extends ContractCardBase {
   }
 
   _extraSignature() {
-    return this._display;
+    return `${this._display}|${this._expanded ? 1 : 0}`;
   }
 
   _getAnchor() {
@@ -2728,22 +2735,21 @@ class EnergyContractFlowCard extends ContractCardBase {
 
   _prefetch() {}
 
-  // Columns, nodes and bands for the current display (usage or cost).
-  _layout(d) {
+  // Columns, nodes and bands for the current display (usage or cost). Every group and
+  // device is shown, also at 0, so the breakdown is the same for a day, month or year.
+  _layout(d, { width, height: barHeight, slot }) {
     const key = this._display;
     const pick = (n) => n[key] || 0;
     const groups = d.nodes
-      .filter((n) => pick(n) >= FLOW_MIN)
-      .map((n) => ({ ...n, children: n.children.filter((ch) => pick(ch) >= FLOW_MIN).sort((a, b) => pick(b) - pick(a)) }))
+      .map((n) => ({ ...n, children: [...n.children].sort((a, b) => pick(b) - pick(a)) }))
       .sort((a, b) => pick(b) - pick(a));
-    const unknown = d.unknown[key] >= FLOW_MIN ? { key: "unknown", name: t(this._hass, "unknown"), unknown: true, ...d.unknown, children: [] } : null;
-    const middle = unknown ? [...groups, unknown] : groups;
+    const unknown = { key: "unknown", name: t(this._hass, "unknown"), unknown: true, ...d.unknown, children: [] };
+    const middle = d.unknown[key] >= FLOW_MIN || !groups.length ? [...groups, unknown] : groups;
     const deep = middle.some((n) => n.children.length);
     const total = Math.max(d.total[key] || 0, d.measured[key] || 0);
-    if (!total || !middle.length) return null;
 
-    const x = deep ? [0, 118, 236] : [0, 170];
-    const k = 200 / total; // the total bar is 200 units high
+    const x = deep ? [0, Math.round(width * 0.295), Math.round(width * 0.59)] : [0, Math.round(width * 0.425)];
+    const k = total > 0 ? barHeight / total : 0;
     const nodes = [];
     const bands = [];
     const place = (list, column, start = 0) => {
@@ -2753,18 +2759,18 @@ class EnergyContractFlowCard extends ContractCardBase {
         const h = Math.max(pick(n) * k, 1.5);
         nodes.push({ ...n, x: x[column], y: cursor, h, column });
         n._node = nodes[nodes.length - 1];
-        cursor += Math.max(h, FLOW_SLOT) + FLOW_GAP;
+        cursor += Math.max(h, slot) + FLOW_GAP;
       }
       return cursor;
     };
-    let height = Math.max(200, place(middle, 1));
+    let height = Math.max(barHeight, place(middle, 1));
     let offset = 0;
     for (const n of middle) {
       const h = pick(n) * k;
       bands.push({ from: [x[0] + FLOW_NODE, offset], to: [n._node.x, n._node.y], h, node: n._node, unknown: n.unknown });
       offset += h;
     }
-    nodes.unshift({ key: "total", name: t(this._hass, "total"), x: 0, y: 0, h: offset || 200, column: 0, total: true, ...d.total });
+    nodes.unshift({ key: "total", name: t(this._hass, "total"), x: 0, y: 0, h: Math.max(offset, 1.5), column: 0, total: true, ...d.total });
     if (deep) {
       const children = [];
       for (const g of middle) for (const ch of g.children) children.push(Object.assign(ch, { minY: g._node.y, parent: g._node }));
@@ -2777,7 +2783,7 @@ class EnergyContractFlowCard extends ContractCardBase {
         bands.push({ from: [ch.parent.x + FLOW_NODE, ch.parent.y + parentOffset], to: [ch._node.x, ch._node.y], h, node: ch._node });
       }
     }
-    return { nodes, bands, height, key };
+    return { nodes, bands, height, width, key };
   }
 
   _value(n) {
@@ -2785,11 +2791,13 @@ class EnergyContractFlowCard extends ContractCardBase {
     return this._display === "cost" ? money(hass, n.cost) : usageText(hass, n.usage, "kWh");
   }
 
-  _sankey(d) {
-    const layout = this._layout(d);
-    if (!layout) return `<div class="notice">${t(this._hass, "no_data")}</div>`;
-    this._flow = layout;
-    const band = (b, i) => {
+  // The diagram; "card" is compact, "popup" is wide with full names.
+  _sankey(d, view = "card") {
+    const big = view === "popup";
+    const opts = big ? { width: 720, height: 300, slot: 18, max: 40 } : { width: FLOW_WIDTH, height: 200, slot: FLOW_SLOT, max: 22 };
+    const layout = this._layout(d, opts);
+    this._flows = { ...(this._flows || {}), [view]: layout };
+    const band = (b) => {
       const [x1, y1] = b.from;
       const [x2, y2] = b.to;
       const mx = (x1 + x2) / 2;
@@ -2800,12 +2808,50 @@ class EnergyContractFlowCard extends ContractCardBase {
     };
     const node = (n, i) => {
       const color = n.unknown ? "" : n.color || n.parent?.color || "";
-      const label = n.total ? "" : `<text class="flow-label" x="${n.x + FLOW_NODE + 4}" y="${n.y + Math.max(n.h, FLOW_SLOT - 4) / 2 + 3.5}">${esc(shortLabel(n.name))} <tspan class="flow-value">${esc(this._value(n))}</tspan></text>`;
-      return `<g class="flow-node ${n.id ? "clickable" : ""}" data-n="${i}" ${n.id ? `data-entity="${esc(n.id)}"` : ""}>
+      const label = n.total
+        ? ""
+        : `<text class="flow-label" x="${n.x + FLOW_NODE + 4}" y="${n.y + Math.max(n.h, opts.slot - 4) / 2 + (big ? 4.5 : 3.5)}">${esc(shortLabel(n.name, opts.max))} <tspan class="flow-value">${esc(this._value(n))}</tspan></text>`;
+      const clickable = big && n.id ? "clickable" : "";
+      return `<g class="flow-node ${clickable}" data-n="${i}" ${clickable ? `data-entity="${esc(n.id)}"` : ""}>
         <rect class="node ${n.unknown ? "unknown" : ""}" x="${n.x}" y="${n.y}" width="${FLOW_NODE}" height="${n.h}" rx="1.5" ${color ? `style="fill:${color}"` : ""}></rect>${label}</g>`;
     };
     const svg = layout.bands.map(band).join("") + layout.nodes.map(node).join("");
-    return `<div class="chart-wrap flow"><svg class="flow-chart" viewBox="-2 -4 ${FLOW_WIDTH + 4} ${layout.height + 8}">${svg}</svg><div class="tip" hidden></div></div>`;
+    return `<div class="chart-wrap flow ${view}" data-view="${view}"${big ? "" : ` title="${esc(t(this._hass, "flow_expand"))}"`}>
+      <svg class="flow-chart ${big ? "big" : ""}" viewBox="-2 -4 ${opts.width + 4} ${layout.height + 8}">${svg}</svg><div class="tip" hidden></div></div>`;
+  }
+
+  _displayTabs() {
+    const hass = this._hass;
+    return `<span class="tabs small">${[["usage", t(hass, "usage")], ["cost", t(hass, "cost")]]
+      .map(([value, label]) => `<button class="tab ${value === this._display ? "active" : ""}" data-display="${value}">${esc(label)}</button>`)
+      .join("")}</span>`;
+  }
+
+  _summary(d) {
+    const hass = this._hass;
+    const key = this._display;
+    const share = d.total[key] ? ` (${number(hass, (d.unknown[key] / d.total[key]) * 100, 0)}%)` : "";
+    return `<div class="summary">
+      <div><div class="label">${t(hass, "total")}</div><div class="big">${this._value(d.total)}</div><div class="sub">${
+        key === "usage" ? money(hass, d.total.cost) : usageText(hass, d.total.usage, "kWh")
+      }</div></div>
+      <div><div class="label">${t(hass, "measured")}</div><div class="big">${this._value(d.measured)}</div><div class="sub">${t(hass, "unknown")} ${this._value(d.unknown)}${share}</div></div>
+    </div>`;
+  }
+
+  _popup(d) {
+    const hass = this._hass;
+    return `<div class="flow-popup" data-close>
+      <div class="flow-dialog" role="dialog" aria-modal="true" aria-label="${esc(t(hass, "flow_title"))}">
+        <div class="flow-dialog-head">
+          <span class="name">${esc(contractLabel(hass, this._prefix))} · ${esc(t(hass, "flow_title"))} · ${esc(d.frame.label)}</span>
+          ${this._displayTabs()}
+          <button class="flow-close" data-close aria-label="${esc(t(hass, "close"))}"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        ${this._summary(d)}
+        ${this._sankey(d, "popup")}
+      </div>
+    </div>`;
   }
 
   _body() {
@@ -2817,24 +2863,32 @@ class EnergyContractFlowCard extends ContractCardBase {
     if (status) return html + status;
     const d = this._data;
     if (d.empty) return html + `<div class="notice">${t(hass, "flow_empty")}</div>`;
-    const key = this._display;
-    const other = key === "cost" ? "usage" : "cost";
-    const share = d.total[key] ? ` (${number(hass, (d.unknown[key] / d.total[key]) * 100, 0)}%)` : "";
-    html += `<div class="summary">
-      <div><div class="label">${t(hass, "total")}</div><div class="big">${this._value(d.total)}</div><div class="sub">${
-        other === "cost" ? money(hass, d.total.cost) : usageText(hass, d.total.usage, "kWh")
-      }</div></div>
-      <div><div class="label">${t(hass, "measured")}</div><div class="big">${this._value(d.measured)}</div><div class="sub">${t(hass, "unknown")} ${this._value(d.unknown)}${share}</div></div>
-    </div>`;
-    html += `<div class="chart-head">${t(hass, "flow_head")}<span class="tabs small">${[["usage", t(hass, "usage")], ["cost", t(hass, "cost")]]
-      .map(([value, label]) => `<button class="tab ${value === key ? "active" : ""}" data-display="${value}">${esc(label)}</button>`)
-      .join("")}</span></div>`;
-    html += this._sankey(d);
+    html += this._summary(d);
+    html += `<div class="chart-head">${t(hass, "flow_head")}${this._displayTabs()}</div>`;
+    html += this._sankey(d, "card");
+    if (this._expanded) html += this._popup(d);
     return html;
   }
 
+  _setExpanded(open) {
+    this._expanded = open;
+    if (open && !this._onKey) {
+      this._onKey = (ev) => ev.key === "Escape" && this._setExpanded(false);
+      window.addEventListener("keydown", this._onKey);
+    } else if (!open && this._onKey) {
+      window.removeEventListener("keydown", this._onKey);
+      this._onKey = null;
+    }
+    this._update();
+  }
+
+  disconnectedCallback() {
+    if (this._onKey) window.removeEventListener("keydown", this._onKey);
+    this._onKey = null;
+    this._expanded = false;
+  }
+
   _afterRender() {
-    const hass = this._hass;
     this._on(".tab[data-level]", (el) => {
       this._level = el.dataset.level;
       this._update();
@@ -2851,20 +2905,33 @@ class EnergyContractFlowCard extends ContractCardBase {
       this._anchor = new Date();
       this._update();
     });
+    // The compact diagram opens the large view; there a device opens its details.
+    this.shadowRoot.querySelector(".chart-wrap.flow.card")?.addEventListener("click", () => this._setExpanded(true));
+    this.shadowRoot.querySelectorAll("[data-close]").forEach((el) =>
+      el.addEventListener("click", (ev) => {
+        if (ev.target === el || el.classList.contains("flow-close")) this._setExpanded(false);
+      }),
+    );
     this.shadowRoot.querySelectorAll(".flow-node.clickable").forEach((el) =>
-      el.addEventListener("click", () => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
         const event = new Event("hass-more-info", { bubbles: true, composed: true });
         event.detail = { entityId: el.dataset.entity };
         this.dispatchEvent(event);
       }),
     );
-    const wrap = this.shadowRoot.querySelector(".chart-wrap.flow");
-    if (!wrap || !this._flow) return;
+    this.shadowRoot.querySelectorAll(".chart-wrap.flow").forEach((wrap) => this._bindFlowTips(wrap));
+  }
+
+  _bindFlowTips(wrap) {
+    const hass = this._hass;
+    const layout = this._flows?.[wrap.dataset.view];
+    if (!layout) return;
     const d = this._data;
     const tip = wrap.querySelector(".tip");
     const svg = wrap.querySelector("svg");
     const show = (i, ev) => {
-      const n = this._flow.nodes[i];
+      const n = layout.nodes[i];
       if (!n) return;
       const rows = [
         [t(hass, "usage"), usageText(hass, n.usage, "kWh"), ""],
@@ -2874,7 +2941,7 @@ class EnergyContractFlowCard extends ContractCardBase {
       tip.innerHTML = `<div class="tip-title">${esc(n.name)}</div>${tipRows(rows)}`;
       tip.hidden = false;
       const rect = svg.getBoundingClientRect();
-      positionTip(wrap, tip, ((ev.clientX - rect.left) / rect.width) * FLOW_WIDTH, FLOW_WIDTH);
+      positionTip(wrap, tip, ((ev.clientX - rect.left) / rect.width) * layout.width, layout.width);
       // Next to the pointer (the chart is tall): above it, or below near the top.
       const y = ev.clientY - wrap.getBoundingClientRect().top;
       tip.style.bottom = "auto";
@@ -2883,7 +2950,7 @@ class EnergyContractFlowCard extends ContractCardBase {
     wrap.querySelectorAll("[data-n]").forEach((el) => {
       const i = Number(el.dataset.n);
       el.addEventListener("pointerenter", (ev) => ev.pointerType === "mouse" && show(i, ev));
-      el.addEventListener("pointerdown", (ev) => ev.pointerType !== "mouse" && show(i, ev));
+      el.addEventListener("pointermove", (ev) => ev.pointerType === "mouse" && show(i, ev));
     });
     wrap.addEventListener("pointerleave", () => (tip.hidden = true));
   }
@@ -2981,6 +3048,20 @@ const EXTRA_STYLE = `<style>
   .flow-chart .flow-label { font-size: 10.5px; fill: var(--primary-text-color); paint-order: stroke;
     stroke: var(--card-background-color, var(--ha-card-background, #1c1c1c)); stroke-width: 3px; stroke-linejoin: round; }
   .flow-chart .flow-value { fill: var(--secondary-text-color); }
+  .flow-chart.big .flow-label { font-size: 13px; stroke-width: 3.5px; }
+  .chart-wrap.flow.card { cursor: zoom-in; }
+  .flow-popup { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.55); display: flex;
+    align-items: center; justify-content: center; padding: 16px; }
+  .flow-dialog { width: min(960px, 100%); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box;
+    background: var(--ha-card-background, var(--card-background-color, #1c1c1c)); color: var(--primary-text-color);
+    border-radius: var(--ha-card-border-radius, 12px); padding: 16px 20px 20px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+  .flow-dialog-head { display: flex; align-items: center; gap: 12px; }
+  .flow-dialog-head .name { flex: 1; font-size: 16px; }
+  .flow-close { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; padding: 4px;
+    border-radius: 50%; display: inline-flex; }
+  .flow-close:hover { background: var(--secondary-background-color); }
+  .flow-dialog .chart-wrap.flow { margin-top: 12px; }
   .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--divider-color);
     border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
   @keyframes spin { to { transform: rotate(360deg); } }

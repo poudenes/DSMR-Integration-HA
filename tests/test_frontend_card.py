@@ -72,6 +72,8 @@ def test_flow_card() -> None:
     assert '"recorder/list_statistic_ids"' in card
     assert "statIds.has(id)" in card  # sensors without statistics (duplicates, helpers) are skipped
     assert "v < 0 || v > maxStep" in card  # meter glitches are ignored
+    assert 'this._sankey(d, "popup")' in card  # large view on click
+    assert "device?.name_by_user || device?.name" in card  # device name, not "Consumption [kWh]"
     for key in ("flow_title", "flow_empty", "unknown", "measured", "editor_areas", "editor_exclude"):
         assert card.count(f"  {key}:") == 2
 
