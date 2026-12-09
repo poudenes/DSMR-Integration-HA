@@ -65,6 +65,17 @@ def test_series_colours() -> None:
     assert card.count("schema.labelKey ||") == 2
 
 
+def test_flow_card() -> None:
+    """The flow (Sankey) card is registered and finds energy sensors per area with statistics."""
+    card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
+    assert '["energy-contract-flow-card", EnergyContractFlowCard, "flow_title", "flow_description"]' in card
+    assert '"recorder/list_statistic_ids"' in card
+    assert "statIds.has(id)" in card  # sensors without statistics (duplicates, helpers) are skipped
+    assert "v < 0 || v > maxStep" in card  # meter glitches are ignored
+    for key in ("flow_title", "flow_empty", "unknown", "measured", "editor_areas", "editor_exclude"):
+        assert card.count(f"  {key}:") == 2
+
+
 def test_main_card_breakdown_colours() -> None:
     """The main card lets the user colour electricity, gas and fixed costs."""
     card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")

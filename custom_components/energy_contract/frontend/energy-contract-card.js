@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.6.8";
+const CARD_VERSION = "0.7.0";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1047,6 +1047,18 @@ Object.assign(STRINGS.nl, {
   compare_description: "Vergelijk verbruik en kosten van twee periodes.",
   trend_description: "Gemiddeld verbruik per uur en per weekdag.",
   live_description: "Actueel vermogen (stroom) of gasverbruik van de laatste uren.",
+  flow_title: "Verdeling",
+  flow_description: "Waar je stroom heen gaat: per area en apparaat, in kWh of euro's.",
+  flow_head: "Per area en apparaat",
+  flow_empty: "Kies in de editor areas of energiesensoren.",
+  unknown: "Onbekend",
+  measured: "Gemeten",
+  share: "Aandeel",
+  editor_display: "Standaardweergave",
+  editor_areas: "Areas (energiesensoren worden zelf gevonden)",
+  editor_entities: "Losse energiesensoren",
+  editor_exclude: "Uitsluiten",
+  editor_total_entity: "Totaalsensor (optioneel; standaard het contract)",
 });
 
 Object.assign(STRINGS.en, {
@@ -1102,6 +1114,18 @@ Object.assign(STRINGS.en, {
   compare_description: "Compare usage and cost of two periods.",
   trend_description: "Average usage per hour and per weekday.",
   live_description: "Current power (electricity) or gas usage of the last hours.",
+  flow_title: "Breakdown",
+  flow_description: "Where your electricity goes: per area and device, in kWh or euros.",
+  flow_head: "Per area and device",
+  flow_empty: "Choose areas or energy sensors in the editor.",
+  unknown: "Unknown",
+  measured: "Measured",
+  share: "Share",
+  editor_display: "Default view",
+  editor_areas: "Areas (energy sensors are found automatically)",
+  editor_entities: "Single energy sensors",
+  editor_exclude: "Exclude",
+  editor_total_entity: "Total sensor (optional; default the contract)",
 });
 
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -2464,6 +2488,411 @@ class EnergyContractLiveCard extends ContractCardBase {
   }
 }
 
+// --- Flow (Sankey) ----------------------------------------------------------
+
+const FLOW_WIDTH = 400;
+const FLOW_SLOT = 15; // minimum vertical room per node, so labels never overlap
+const FLOW_GAP = 4;
+const FLOW_NODE = 6;
+const FLOW_MIN = 0.005; // nodes below this (kWh or €) are left out
+
+// Area ids or objects ({ area, name, color, exclude }) from the config.
+function flowList(value) {
+  return Array.isArray(value) ? value : value ? [value] : [];
+}
+
+// Energy meters in an area (directly or via their device) that count up and have statistics.
+function areaEnergySensors(hass, areaId, statIds) {
+  const devices = hass.devices || {};
+  return Object.values(hass.entities || {})
+    .filter((e) => e.entity_id.startsWith("sensor.") && !e.hidden && !e.entity_category)
+    .filter((e) => (e.area_id || devices[e.device_id]?.area_id) === areaId)
+    .map((e) => e.entity_id)
+    .filter((id) => {
+      const a = hass.states[id]?.attributes || {};
+      return a.device_class === "energy" && ["total_increasing", "total"].includes(a.state_class) && statIds.has(id);
+    })
+    .sort();
+}
+
+// An area by id or by name ("Kitchen"), as HA shows it.
+function findArea(hass, value) {
+  if (!value) return null;
+  const areas = hass.areas || {};
+  if (areas[value]) return value;
+  const wanted = String(value).trim().toLowerCase();
+  return Object.values(areas).find((a) => a.name?.trim().toLowerCase() === wanted)?.area_id || value;
+}
+
+function flowEntityName(hass, id, names) {
+  if (names?.[id]) return String(names[id]);
+  const entry = hass.entities?.[id];
+  const device = entry?.device_id ? hass.devices?.[entry.device_id] : null;
+  const name = entry?.name || device?.name_by_user || device?.name || hass.states[id]?.attributes?.friendly_name || id;
+  return String(name).replace(/\s+/g, " ").trim();
+}
+
+// "Switch Fridge", "Switch Washer" → "Fridge", "Washer": drop a first word every name shares.
+function dropCommonWord(leaves) {
+  const auto = leaves.filter((l) => l.auto);
+  if (auto.length < 2) return;
+  const first = auto[0].name.split(" ")[0];
+  if (auto.every((l) => l.name.split(" ")[0] === first && l.name.length > first.length + 1)) {
+    for (const l of auto) l.name = l.name.slice(first.length + 1);
+  }
+}
+
+function shortLabel(text, max = 22) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+class EnergyContractFlowCard extends ContractCardBase {
+  static defaults = { level: "day", display: "usage" };
+  static cacheable = true;
+
+  static getStubConfig(hass) {
+    return { entry: findContracts(hass)[0] || "", areas: [] };
+  }
+
+  static editorSchema(hass, config = {}) {
+    const plain = (value) => flowList(value).every((v) => typeof v === "string");
+    const schema = [
+      {
+        name: "entry",
+        selector: {
+          select: { mode: "dropdown", options: findContracts(hass).map((p) => ({ value: p, label: contractLabel(hass, p) })) },
+        },
+      },
+      levelSchema(hass),
+      {
+        name: "display",
+        selector: {
+          select: { mode: "dropdown", options: [["usage", t(hass, "usage")], ["cost", t(hass, "cost")]].map(([value, label]) => ({ value, label })) },
+        },
+      },
+    ];
+    // Objects (own names, groups) can only be edited in YAML; the pickers take plain ids.
+    if (plain(config.areas)) schema.push({ name: "areas", selector: { area: { multiple: true } } });
+    if (plain(config.entities)) {
+      schema.push({ name: "entities", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } });
+    }
+    schema.push(
+      { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
+      { name: "total_entity", selector: { entity: { filter: { domain: "sensor", device_class: "energy" } } } },
+    );
+    return schema;
+  }
+
+  _configChanged() {
+    this._level = ["day", "month", "year"].includes(this._config.level) ? this._config.level : "day";
+    this._display = this._config.display === "cost" ? "cost" : "usage";
+    this._anchor = new Date();
+  }
+
+  _frame() {
+    return timeFrame(this._hass, this._level, this._anchor);
+  }
+
+  _dataKey() {
+    const c = this._config;
+    const nodes = JSON.stringify([c.areas, c.entities, c.exclude, c.names, c.total_entity]);
+    return [this._prefix, this._level, dayKey(this._frame().start), nodes].join("|");
+  }
+
+  _extraSignature() {
+    return this._display;
+  }
+
+  _getAnchor() {
+    return this._anchor;
+  }
+
+  _setAnchor(_name, date) {
+    this._anchor = date;
+  }
+
+  _isLive(data) {
+    return data.frame.end > new Date();
+  }
+
+  async _statIds() {
+    if (!this._statIdsPromise) {
+      this._statIdsPromise = this._hass
+        .callWS({ type: "recorder/list_statistic_ids", statistic_type: "sum" })
+        .then((rows) => new Set(rows.map((r) => r.statistic_id)))
+        .catch(() => new Set());
+    }
+    return this._statIdsPromise;
+  }
+
+  // Groups (areas, configured groups, single sensors) with their sensors; every sensor once.
+  _groups(statIds) {
+    const hass = this._hass;
+    const c = this._config;
+    const names = c.names || {};
+    const exclude = new Set(flowList(c.exclude));
+    const seen = new Set();
+    const leaf = (item) => {
+      const id = typeof item === "string" ? item : item?.entity;
+      if (!id || exclude.has(id) || seen.has(id)) return null;
+      seen.add(id);
+      const own = (typeof item === "object" && item.name) || names[id];
+      return { id, name: own ? String(own) : flowEntityName(hass, id, names), auto: !own, color: cssColor(item?.color) };
+    };
+    const groups = [];
+    for (const item of flowList(c.areas)) {
+      const areaId = findArea(hass, typeof item === "string" ? item : item?.area);
+      if (!areaId) continue;
+      const skip = new Set(flowList(item?.exclude));
+      const children = areaEnergySensors(hass, areaId, statIds)
+        .filter((id) => !skip.has(id))
+        .map(leaf)
+        .filter(Boolean);
+      const name = item?.name || hass.areas?.[areaId]?.name || areaId;
+      if (children.length) groups.push({ key: `area:${areaId}`, name: String(name), color: cssColor(item?.color), children });
+    }
+    for (const item of flowList(c.entities)) {
+      const members = typeof item === "object" && item ? item.children || item.entities : null;
+      if (members) {
+        const children = flowList(members).map(leaf).filter(Boolean);
+        if (children.length) groups.push({ key: `group:${item.name}`, name: String(item.name || "–"), color: cssColor(item.color), children });
+      } else {
+        const node = leaf(item);
+        if (node) groups.push({ ...node, key: node.id, children: [] });
+      }
+    }
+    dropCommonWord(groups.flatMap((g) => (g.id ? [g] : g.children)));
+    return groups;
+  }
+
+  async _fetch() {
+    const frame = this._frame();
+    const statIds = await this._statIds();
+    const groups = this._groups(statIds);
+    const usageIds = this._series().usage.flatMap((s) => s.ids);
+    const costId = this._eid("kosten_stroom_vandaag");
+    const totalIds = this._config.total_entity ? [this._config.total_entity] : usageIds;
+    const leaves = groups.flatMap((g) => (g.id ? [g] : g.children));
+    const leafIds = leaves.map((l) => l.id);
+    // Hours for a day or month (exact price per hour), days for a year.
+    const period = frame.level === "year" ? "day" : "hour";
+    const ids = [...new Set([...usageIds, ...totalIds, costId, ...leafIds])];
+    const result = await this._statistics(frame.start, frame.end, ids, period);
+    const maxStep = period === "hour" ? 100 : 2400; // kWh; larger steps are meter glitches
+
+    const perSlot = (list, clean = false) => {
+      const out = new Map();
+      for (const id of list) {
+        for (const row of result[id] || []) {
+          let v = row.change ?? 0;
+          if (clean && (v < 0 || v > maxStep)) v = 0;
+          const key = +rowStart(row);
+          out.set(key, (out.get(key) || 0) + v);
+        }
+      }
+      return out;
+    };
+    const contractUsage = perSlot(usageIds);
+    const contractCost = perSlot([costId]);
+    const usageSum = sumOf([...contractUsage.values()]) || 0;
+    const costSum = sumOf([...contractCost.values()]) || 0;
+    const avgPrice = usageSum > 0 ? costSum / usageSum : 0;
+    const price = (key) => {
+      const u = contractUsage.get(key);
+      return u > 0 ? (contractCost.get(key) || 0) / u : avgPrice;
+    };
+    const measure = (slots) => {
+      let usage = 0;
+      let cost = 0;
+      for (const [key, v] of slots) {
+        usage += v;
+        cost += v * price(key);
+      }
+      return { usage, cost };
+    };
+
+    const value = new Map(leaves.map((l) => [l.id, measure(perSlot([l.id], true))]));
+    const total = this._config.total_entity ? measure(perSlot(totalIds, true)) : { usage: usageSum, cost: costSum };
+    const nodes = groups.map((g) => {
+      const children = g.children.map((ch) => ({ ...ch, ...value.get(ch.id) }));
+      const own = g.id ? value.get(g.id) : { usage: sumOf(children.map((ch) => ch.usage)) || 0, cost: sumOf(children.map((ch) => ch.cost)) || 0 };
+      return { ...g, ...own, children };
+    });
+    const measured = {
+      usage: sumOf(nodes.map((n) => n.usage)) || 0,
+      cost: sumOf(nodes.map((n) => n.cost)) || 0,
+    };
+    const unknown = { usage: Math.max(0, total.usage - measured.usage), cost: Math.max(0, total.cost - measured.cost) };
+    return { frame, nodes, total, measured, unknown, empty: !groups.length };
+  }
+
+  _prefetch() {}
+
+  // Columns, nodes and bands for the current display (usage or cost).
+  _layout(d) {
+    const key = this._display;
+    const pick = (n) => n[key] || 0;
+    const groups = d.nodes
+      .filter((n) => pick(n) >= FLOW_MIN)
+      .map((n) => ({ ...n, children: n.children.filter((ch) => pick(ch) >= FLOW_MIN).sort((a, b) => pick(b) - pick(a)) }))
+      .sort((a, b) => pick(b) - pick(a));
+    const unknown = d.unknown[key] >= FLOW_MIN ? { key: "unknown", name: t(this._hass, "unknown"), unknown: true, ...d.unknown, children: [] } : null;
+    const middle = unknown ? [...groups, unknown] : groups;
+    const deep = middle.some((n) => n.children.length);
+    const total = Math.max(d.total[key] || 0, d.measured[key] || 0);
+    if (!total || !middle.length) return null;
+
+    const x = deep ? [0, 118, 236] : [0, 170];
+    const k = 200 / total; // the total bar is 200 units high
+    const nodes = [];
+    const bands = [];
+    const place = (list, column, start = 0) => {
+      let cursor = 0;
+      for (const n of list) {
+        cursor = Math.max(cursor, start ? n.minY ?? 0 : 0);
+        const h = Math.max(pick(n) * k, 1.5);
+        nodes.push({ ...n, x: x[column], y: cursor, h, column });
+        n._node = nodes[nodes.length - 1];
+        cursor += Math.max(h, FLOW_SLOT) + FLOW_GAP;
+      }
+      return cursor;
+    };
+    let height = Math.max(200, place(middle, 1));
+    let offset = 0;
+    for (const n of middle) {
+      const h = pick(n) * k;
+      bands.push({ from: [x[0] + FLOW_NODE, offset], to: [n._node.x, n._node.y], h, node: n._node, unknown: n.unknown });
+      offset += h;
+    }
+    nodes.unshift({ key: "total", name: t(this._hass, "total"), x: 0, y: 0, h: offset || 200, column: 0, total: true, ...d.total });
+    if (deep) {
+      const children = [];
+      for (const g of middle) for (const ch of g.children) children.push(Object.assign(ch, { minY: g._node.y, parent: g._node }));
+      height = Math.max(height, place(children, 2, 1));
+      const used = new Map();
+      for (const ch of children) {
+        const h = pick(ch) * k;
+        const parentOffset = used.get(ch.parent) || 0;
+        used.set(ch.parent, parentOffset + h);
+        bands.push({ from: [ch.parent.x + FLOW_NODE, ch.parent.y + parentOffset], to: [ch._node.x, ch._node.y], h, node: ch._node });
+      }
+    }
+    return { nodes, bands, height, key };
+  }
+
+  _value(n) {
+    const hass = this._hass;
+    return this._display === "cost" ? money(hass, n.cost) : usageText(hass, n.usage, "kWh");
+  }
+
+  _sankey(d) {
+    const layout = this._layout(d);
+    if (!layout) return `<div class="notice">${t(this._hass, "no_data")}</div>`;
+    this._flow = layout;
+    const band = (b, i) => {
+      const [x1, y1] = b.from;
+      const [x2, y2] = b.to;
+      const mx = (x1 + x2) / 2;
+      const h = Math.max(b.h, 0.8);
+      const color = b.unknown ? "" : b.node.color || b.node.parent?.color || "";
+      return `<path class="band ${b.unknown ? "unknown" : ""}" data-n="${nodesIndex(layout, b.node)}" ${color ? `style="fill:${color}"` : ""}
+        d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2} L${x2},${y2 + h} C${mx},${y2 + h} ${mx},${y1 + h} ${x1},${y1 + h} Z"></path>`;
+    };
+    const node = (n, i) => {
+      const color = n.unknown ? "" : n.color || n.parent?.color || "";
+      const label = n.total ? "" : `<text class="flow-label" x="${n.x + FLOW_NODE + 4}" y="${n.y + Math.max(n.h, FLOW_SLOT - 4) / 2 + 3.5}">${esc(shortLabel(n.name))} <tspan class="flow-value">${esc(this._value(n))}</tspan></text>`;
+      return `<g class="flow-node ${n.id ? "clickable" : ""}" data-n="${i}" ${n.id ? `data-entity="${esc(n.id)}"` : ""}>
+        <rect class="node ${n.unknown ? "unknown" : ""}" x="${n.x}" y="${n.y}" width="${FLOW_NODE}" height="${n.h}" rx="1.5" ${color ? `style="fill:${color}"` : ""}></rect>${label}</g>`;
+    };
+    const svg = layout.bands.map(band).join("") + layout.nodes.map(node).join("");
+    return `<div class="chart-wrap flow"><svg class="flow-chart" viewBox="-2 -4 ${FLOW_WIDTH + 4} ${layout.height + 8}">${svg}</svg><div class="tip" hidden></div></div>`;
+  }
+
+  _body() {
+    const hass = this._hass;
+    const frame = this._frame();
+    let html = this._header(t(hass, "flow_title"), this._levelTabs(this._level));
+    html += `<div class="nav-row">${this._nav(frame, "a")}<button class="link" data-today>${t(hass, "back_to_today")}</button></div>`;
+    const status = this._status();
+    if (status) return html + status;
+    const d = this._data;
+    if (d.empty) return html + `<div class="notice">${t(hass, "flow_empty")}</div>`;
+    const key = this._display;
+    const other = key === "cost" ? "usage" : "cost";
+    const share = d.total[key] ? ` (${number(hass, (d.unknown[key] / d.total[key]) * 100, 0)}%)` : "";
+    html += `<div class="summary">
+      <div><div class="label">${t(hass, "total")}</div><div class="big">${this._value(d.total)}</div><div class="sub">${
+        other === "cost" ? money(hass, d.total.cost) : usageText(hass, d.total.usage, "kWh")
+      }</div></div>
+      <div><div class="label">${t(hass, "measured")}</div><div class="big">${this._value(d.measured)}</div><div class="sub">${t(hass, "unknown")} ${this._value(d.unknown)}${share}</div></div>
+    </div>`;
+    html += `<div class="chart-head">${t(hass, "flow_head")}<span class="tabs small">${[["usage", t(hass, "usage")], ["cost", t(hass, "cost")]]
+      .map(([value, label]) => `<button class="tab ${value === key ? "active" : ""}" data-display="${value}">${esc(label)}</button>`)
+      .join("")}</span></div>`;
+    html += this._sankey(d);
+    return html;
+  }
+
+  _afterRender() {
+    const hass = this._hass;
+    this._on(".tab[data-level]", (el) => {
+      this._level = el.dataset.level;
+      this._update();
+    });
+    this._on(".tab[data-display]", (el) => {
+      this._display = el.dataset.display;
+      this._update();
+    });
+    this._on(".nav-btn[data-nav]", (el) => {
+      this._anchor = shiftAnchor(this._level, this._anchor, Number(el.dataset.step));
+      this._update();
+    });
+    this._on("[data-today]", () => {
+      this._anchor = new Date();
+      this._update();
+    });
+    this.shadowRoot.querySelectorAll(".flow-node.clickable").forEach((el) =>
+      el.addEventListener("click", () => {
+        const event = new Event("hass-more-info", { bubbles: true, composed: true });
+        event.detail = { entityId: el.dataset.entity };
+        this.dispatchEvent(event);
+      }),
+    );
+    const wrap = this.shadowRoot.querySelector(".chart-wrap.flow");
+    if (!wrap || !this._flow) return;
+    const d = this._data;
+    const tip = wrap.querySelector(".tip");
+    const svg = wrap.querySelector("svg");
+    const show = (i, ev) => {
+      const n = this._flow.nodes[i];
+      if (!n) return;
+      const rows = [
+        [t(hass, "usage"), usageText(hass, n.usage, "kWh"), ""],
+        [t(hass, "cost"), money(hass, n.cost), ""],
+      ];
+      if (!n.total && d.total.usage) rows.push([t(hass, "share"), `${number(hass, (n.usage / d.total.usage) * 100, 0)}%`, ""]);
+      tip.innerHTML = `<div class="tip-title">${esc(n.name)}</div>${tipRows(rows)}`;
+      tip.hidden = false;
+      const rect = svg.getBoundingClientRect();
+      positionTip(wrap, tip, ((ev.clientX - rect.left) / rect.width) * FLOW_WIDTH, FLOW_WIDTH);
+      // Next to the pointer (the chart is tall): above it, or below near the top.
+      const y = ev.clientY - wrap.getBoundingClientRect().top;
+      tip.style.bottom = "auto";
+      tip.style.top = `${y > tip.offsetHeight + 12 ? y - tip.offsetHeight - 10 : y + 14}px`;
+    };
+    wrap.querySelectorAll("[data-n]").forEach((el) => {
+      const i = Number(el.dataset.n);
+      el.addEventListener("pointerenter", (ev) => ev.pointerType === "mouse" && show(i, ev));
+      el.addEventListener("pointerdown", (ev) => ev.pointerType !== "mouse" && show(i, ev));
+    });
+    wrap.addEventListener("pointerleave", () => (tip.hidden = true));
+  }
+}
+
+function nodesIndex(layout, node) {
+  return layout.nodes.indexOf(node);
+}
+
 function levelSchema(hass) {
   return {
     name: "level",
@@ -2541,6 +2970,17 @@ const EXTRA_STYLE = `<style>
   .cell.selected { background: var(--accent); color: var(--text-primary-color, #fff); }
   .cell:disabled { color: var(--disabled-text-color, #bdbdbd); cursor: default; }
   .is-loading .summary, .is-loading .compare-table, .is-loading .chart-wrap, .is-loading .chart-head { opacity: 0.45; transition: opacity 0.2s; }
+  .chart-head .tabs.small { margin-left: auto; }
+  .flow-chart { display: block; width: 100%; height: auto; overflow: visible; }
+  .flow-chart .band { fill: var(--series); fill-opacity: 0.3; transition: fill-opacity 0.15s; }
+  .flow-chart .band:hover { fill-opacity: 0.5; }
+  .flow-chart .band.unknown { fill: var(--secondary-text-color); fill-opacity: 0.18; }
+  .flow-chart .node { fill: var(--series); }
+  .flow-chart .node.unknown { fill: var(--secondary-text-color); }
+  .flow-chart .flow-node.clickable { cursor: pointer; }
+  .flow-chart .flow-label { font-size: 10.5px; fill: var(--primary-text-color); paint-order: stroke;
+    stroke: var(--card-background-color, var(--ha-card-background, #1c1c1c)); stroke-width: 3px; stroke-linejoin: round; }
+  .flow-chart .flow-value { fill: var(--secondary-text-color); }
   .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--divider-color);
     border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -2589,6 +3029,7 @@ const EXTRA_CARDS = [
   ["energy-contract-compare-card", EnergyContractCompareCard, "compare_title", "compare_description"],
   ["energy-contract-trend-card", EnergyContractTrendCard, "trend_title", "trend_description"],
   ["energy-contract-live-card", EnergyContractLiveCard, "live_title", "live_description"],
+  ["energy-contract-flow-card", EnergyContractFlowCard, "flow_title", "flow_description"],
 ];
 
 if (!customElements.get("energy-contract-card")) {

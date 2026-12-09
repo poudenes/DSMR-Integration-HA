@@ -133,6 +133,48 @@ energy: electricity
 accent_color: rgb(77, 34, 179)
 ```
 
+### Verdeling (Sankey)
+
+`custom:energy-contract-flow-card` laat zien waar je stroom heen gaat. Links staat het totaal
+van het contract, in het midden de areas (of eigen groepen) en rechts de apparaten. Wat niet
+apart gemeten wordt, komt samen in **Onbekend**. Met Dag / Maand / Jaar en de pijltjes blader
+je door de geschiedenis, met Verbruik / Kosten wissel je tussen kWh en euro's.
+
+- **areas**: kies ze in de editor, of geef in YAML de naam (zoals in HA) of het area-id. De card zoekt zelf de energiesensoren in die area (ook via het apparaat): sensoren
+  met `device_class: energy`, een oplopende stand en statistieken in de recorder. Dubbele
+  sensoren zonder statistieken vallen zo vanzelf weg. Met `exclude` sluit je sensoren uit.
+- **entities**: losse sensoren, of een eigen groep met `name` en `children`.
+- **names**: eigen namen per sensor. Standaard is het de apparaatnaam; een woord dat in alle
+  namen voorkomt (zoals "Switch") wordt weggelaten.
+- **total_entity**: een andere totaalsensor dan het stroomverbruik van het contract.
+- **Kosten**: per uur het verbruik maal de gemiddelde prijs van dat uur (normaal of dal), dus
+  alles samen is precies de verbruikskosten van stroom; vaste kosten tellen niet mee.
+
+De card rekent alleen met statistieken, nooit met de huidige stand; negatieve sprongen of
+onmogelijk grote stappen van een meter worden genegeerd.
+
+```yaml
+type: custom:energy-contract-flow-card
+entry: 3_jaar_zeker
+level: day             # day | month | year
+display: usage         # usage | cost
+areas:
+  - Kitchen
+  - Bathroom
+  - area: Living Room
+    name: Woonkamer
+    color: "#FF7A59"
+    exclude:
+      - sensor.xmas_1_kwh
+entities:
+  - name: Slaapkamer
+    children:
+      - sensor.bed_left_kwh
+      - sensor.bed_right_kwh
+names:
+  sensor.fridge_kwh: Koelkast
+```
+
 ## Overstappen naar andere meters
 
 Stap je over op andere sensoren (bijvoorbeeld van DSMR Reader naar de integratie DSMR Slimme

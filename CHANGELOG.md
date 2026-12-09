@@ -14,6 +14,19 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+### Toegevoegd
+
+- Nieuwe card **Verdeling** (`custom:energy-contract-flow-card`): een Sankey-diagram van het
+  stroomverbruik per area en apparaat, met het niet-gemeten deel als "Onbekend".
+  - Areas vinden zelf hun energiesensoren (met statistieken); losse sensoren en eigen groepen
+    kan ook, met `exclude`, `names` en eigen kleuren.
+  - Dag / Maand / Jaar met bladeren door de geschiedenis, en wisselen tussen verbruik en kosten.
+  - Kosten per apparaat met de prijs per uur (normaal / dal), zodat het totaal precies de
+    verbruikskosten van stroom is.
+  - Negatieve of onmogelijk grote meterstappen (zoals een overloop bij Z-Wave) worden genegeerd.
+
 ## [0.6.8] - 2026-12-07
 
 ### Toegevoegd
@@ -290,7 +303,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.8...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.8...v0.7.0
 [0.6.8]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.7...v0.6.8
 [0.6.7]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.5...v0.6.6
