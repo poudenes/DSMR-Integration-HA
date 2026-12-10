@@ -88,6 +88,16 @@ energy: electricity
 show_fixed: true
 ```
 
+### Tijdnotatie
+
+Elke card heeft de optie `time_format`: `auto` (standaard; volgt de instelling in je HA-profiel),
+`24` voor 21:00 of `12` voor 9 PM. Dat geldt voor de assen, de tooltips, het piekuur en de tijden
+in de live-card.
+
+```yaml
+time_format: 24
+```
+
 ### Accentkleur
 
 Elke card (ook de hoofdcard) heeft de optie `accent_color`: elke CSS-kleur, bijvoorbeeld
@@ -105,6 +115,7 @@ voor meer contrast:
 | Vergelijken | Vergelijk | met |
 | Trend | Deze periode | Vorig jaar |
 | Archief (stroom) | Normaal | Dal |
+| Verdeling | Gemeten (totaal, areas, apparaten) | Onbekend |
 
 ```yaml
 type: custom:energy-contract-compare-card

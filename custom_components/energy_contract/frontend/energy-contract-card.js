@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.7.2";
+const CARD_VERSION = "0.7.3";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -48,6 +48,10 @@ const STRINGS = {
     editor_show_months: "Grafiek tonen",
     editor_show_tariffs: "Tarieven en contract tonen",
     editor_accent_color: "Accentkleur (CSS, optioneel)",
+    editor_time_format: "Tijdnotatie",
+    time_auto: "Automatisch (HA-profiel)",
+    time_24: "24 uur (21:00)",
+    time_12: "12 uur (9 PM)",
     editor_elec_color: "Kleur stroom in verdeling (CSS, optioneel)",
     editor_gas_color: "Kleur gas in verdeling (CSS, optioneel)",
     editor_fixed_color: "Kleur vaste kosten in verdeling (CSS, optioneel)",
@@ -86,6 +90,10 @@ const STRINGS = {
     editor_show_months: "Show chart",
     editor_show_tariffs: "Show tariffs and contract",
     editor_accent_color: "Accent colour (CSS, optional)",
+    editor_time_format: "Time format",
+    time_auto: "Automatic (HA profile)",
+    time_24: "24 hours (21:00)",
+    time_12: "12 hours (9 PM)",
     editor_elec_color: "Electricity colour in breakdown (CSS, optional)",
     editor_gas_color: "Gas colour in breakdown (CSS, optional)",
     editor_fixed_color: "Fixed costs colour in breakdown (CSS, optional)",
@@ -140,6 +148,48 @@ function seriesColorSchema(kind) {
 }
 
 const ACCENT_SCHEMA = { name: "accent_color", selector: { text: {} } };
+
+// time_format: "auto" (the setting in the HA user profile), "24" or "12" (AM/PM).
+function use12h(hass, config) {
+  const choice = String(config?.time_format ?? "auto");
+  if (choice === "12") return true;
+  if (choice === "24") return false;
+  const profile = hass?.locale?.time_format;
+  if (profile === "12") return true;
+  if (profile === "24") return false;
+  const loc = profile === "system" ? undefined : locale(hass);
+  return new Intl.DateTimeFormat(loc, { hour: "numeric" }).resolvedOptions().hour12 === true;
+}
+
+// A whole hour: "21:00" / "9 PM"; compact for axis ticks: "21" / "9p".
+function hourText(hass, config, hour, compact = false) {
+  const h = ((hour % 24) + 24) % 24;
+  if (use12h(hass, config)) {
+    const n = h % 12 || 12;
+    return compact ? `${n}${h < 12 ? "a" : "p"}` : `${n} ${h < 12 ? "AM" : "PM"}`;
+  }
+  return compact ? String(h) : `${String(h).padStart(2, "0")}:00`;
+}
+
+function hourRange(hass, config, hour) {
+  return `${hourText(hass, config, hour)} – ${hourText(hass, config, hour + 1)}`;
+}
+
+function timeFormat(hass, config, options) {
+  return new Intl.DateTimeFormat(locale(hass), { ...options, hour12: use12h(hass, config) });
+}
+
+function timeSchema(hass) {
+  return {
+    name: "time_format",
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: ["auto", "24", "12"].map((value) => ({ value, label: t(hass, `time_${value}`) })),
+      },
+    },
+  };
+}
 
 function locale(hass) {
   return hass?.locale?.language || hass?.language || "nl";
@@ -686,8 +736,8 @@ class EnergyContractCard extends HTMLElement {
         previous: s.hourlyVariable,
         usageCur: u.hourToday,
         usagePrev: u.hourLast,
-        label: (i) => (i % 3 === 0 ? String(i) : ""),
-        tipTitle: (i) => `${String(i).padStart(2, "0")}:00 – ${String((i + 1) % 24).padStart(2, "0")}:00`,
+        label: (i) => (i % 3 === 0 ? hourText(hass, this._config, i, true) : ""),
+        tipTitle: (i) => hourRange(hass, this._config, i),
       });
     }
 
@@ -975,6 +1025,7 @@ class EnergyContractCardEditor extends HTMLElement {
       { name: "show_months", selector: { boolean: {} } },
       { name: "show_tariffs", selector: { boolean: {} } },
       ACCENT_SCHEMA,
+      timeSchema(hass),
       { name: "elec_color", selector: { text: {} } },
       { name: "gas_color", selector: { text: {} } },
       { name: "fixed_color", selector: { text: {} } },
@@ -1035,6 +1086,8 @@ Object.assign(STRINGS.nl, {
   editor_color_two_period: "Kleur tweede periode (CSS, optioneel)",
   editor_color_one_tariff: "Kleur normaal (CSS, optioneel)",
   editor_color_two_tariff: "Kleur dal (CSS, optioneel)",
+  editor_color_one_flow: "Kleur gemeten (CSS, optioneel)",
+  editor_color_two_flow: "Kleur onbekend (CSS, optioneel)",
   fixed_costs: "Vaste kosten",
   fixed_short: "vast",
   cost_per_day: "Kosten per dag",
@@ -1105,6 +1158,8 @@ Object.assign(STRINGS.en, {
   editor_color_two_period: "Second period colour (CSS, optional)",
   editor_color_one_tariff: "Normal colour (CSS, optional)",
   editor_color_two_tariff: "Low colour (CSS, optional)",
+  editor_color_one_flow: "Measured colour (CSS, optional)",
+  editor_color_two_flow: "Unknown colour (CSS, optional)",
   fixed_costs: "Fixed costs",
   fixed_short: "fixed",
   cost_per_day: "Cost per day",
@@ -1162,7 +1217,7 @@ function pctText(hass, a, b) {
 }
 
 // A period at a level: day (per hour), month (per day) or year (per month).
-function timeFrame(hass, level, anchor) {
+function timeFrame(hass, level, anchor, config) {
   const a = new Date(anchor);
   const y = a.getFullYear();
   const m = a.getMonth();
@@ -1176,8 +1231,8 @@ function timeFrame(hass, level, anchor) {
       n: 24,
       index: (d) => d.getHours(),
       label: new Intl.DateTimeFormat(locale(hass), { weekday: "short", day: "numeric", month: "long", year: "numeric" }).format(start),
-      tick: (i) => (i % 3 === 0 ? String(i) : ""),
-      tip: (i) => `${pad2(i)}:00 – ${pad2((i + 1) % 24)}:00`,
+      tick: (i) => (i % 3 === 0 ? hourText(hass, config, i, true) : ""),
+      tip: (i) => hourRange(hass, config, i),
     };
   }
   if (level === "month") {
@@ -1409,7 +1464,7 @@ class ContractCardBase extends HTMLElement {
 
   static getConfigElement() {
     const editor = document.createElement("energy-contract-simple-editor");
-    editor.schemaFor = (hass, config) => [...this.editorSchema(hass, config || {}), ACCENT_SCHEMA];
+    editor.schemaFor = (hass, config) => [...this.editorSchema(hass, config || {}), ACCENT_SCHEMA, timeSchema(hass)];
     editor.defaults = { energy: "electricity", ...this.defaults };
     return editor;
   }
@@ -1880,11 +1935,11 @@ class EnergyContractArchiveCard extends ContractCardBase {
   }
 
   _frame() {
-    return timeFrame(this._hass, this._level, this._anchor);
+    return timeFrame(this._hass, this._level, this._anchor, this._config);
   }
 
   _keyFor(anchor) {
-    return [this._prefix, this._config.energy, this._level, dayKey(timeFrame(this._hass, this._level, anchor).start)].join("|");
+    return [this._prefix, this._config.energy, this._level, dayKey(timeFrame(this._hass, this._level, anchor, this._config).start)].join("|");
   }
 
   _dataKey() {
@@ -1912,7 +1967,7 @@ class EnergyContractArchiveCard extends ContractCardBase {
     const previous = shiftAnchor(this._level, this._anchor, -1);
     const key = this._keyFor(previous);
     if (this._cacheGet(key)) return;
-    this._frameData(timeFrame(this._hass, this._level, previous))
+    this._frameData(timeFrame(this._hass, this._level, previous, this._config))
       .then((data) => this._cachePut(key, data))
       .catch(() => {});
   }
@@ -2005,7 +2060,7 @@ class EnergyContractCompareCard extends ContractCardBase {
   }
 
   _frames() {
-    return [timeFrame(this._hass, this._level, this._anchorA), timeFrame(this._hass, this._level, this._anchorB)];
+    return [timeFrame(this._hass, this._level, this._anchorA, this._config), timeFrame(this._hass, this._level, this._anchorB, this._config)];
   }
 
   _dataKey() {
@@ -2205,7 +2260,7 @@ class EnergyContractTrendCard extends ContractCardBase {
     html += `<div class="summary">
       <div><div class="label">${t(hass, "avg_per_day")}</div><div class="big">${usageText(hass, now.perDay, unit)}</div>
         ${before ? `<div class="sub">${t(hass, "last_year_period")}: ${usageText(hass, before.perDay, unit)} (${pctText(hass, now.perDay, before.perDay)})</div>` : ""}</div>
-      <div><div class="label">${t(hass, "peak_hour")}</div><div class="big">${pad2(peak)}:00</div>
+      <div><div class="label">${t(hass, "peak_hour")}</div><div class="big">${hourText(hass, this._config, peak)}</div>
         <div class="sub">${usageText(hass, now.hour[peak], unit)}</div></div>
       ${
         this._showFixed && this._data.costs
@@ -2220,7 +2275,7 @@ class EnergyContractTrendCard extends ContractCardBase {
       series: hourSeries,
       xMin: 0,
       xMax: 23,
-      xTicks: [0, 3, 6, 9, 12, 15, 18, 21].map((x) => ({ x, label: `${pad2(x)}:00` })),
+      xTicks: [0, 3, 6, 9, 12, 15, 18, 21].map((x) => ({ x, label: hourText(hass, this._config, x) })),
       axis: this._usageAxis(unit),
     });
     this._line = line.layout;
@@ -2251,7 +2306,7 @@ class EnergyContractTrendCard extends ContractCardBase {
     bindLineTooltip(this.shadowRoot.querySelector(".line-chart .chart-wrap"), this._line, (i) => {
       const rows = [[t(hass, "this_period"), usageText(hass, now.hour[i], unit), "s-main"]];
       if (before) rows.push([t(hass, "last_year_period"), usageText(hass, before.hour[i], unit), "s-prev"]);
-      return `<div class="tip-title">${pad2(i)}:00 – ${pad2((i + 1) % 24)}:00</div>${tipRows(rows)}`;
+      return `<div class="tip-title">${hourRange(hass, this._config, i)}</div>${tipRows(rows)}`;
     });
     bindBarTooltip(this, this.shadowRoot.querySelector(".bar-chart .chart-wrap"), this._bars, (i) => {
       const rows = [[t(hass, "this_period"), usageText(hass, now.weekday[i], unit), "s-main"]];
@@ -2398,7 +2453,7 @@ class EnergyContractLiveCard extends ContractCardBase {
         const source = hass.states[this._eid("prijs_gas")]?.attributes?.source || "";
         return html + `<div class="notice">${t(hass, "no_gas_stats", { entity: esc(source) })}</div>`;
       }
-      const fmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit" });
+      const fmt = timeFormat(hass, this._config, { hour: "2-digit", minute: "2-digit" });
       const every = Math.max(1, Math.round(slots.length / 6));
       const chart = renderBarChart(hass, {
         n: Math.max(1, slots.length),
@@ -2444,7 +2499,7 @@ class EnergyContractLiveCard extends ContractCardBase {
       });
     }
     stepped.push({ x: end, y: points[points.length - 1].y });
-    const fmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit" });
+    const fmt = timeFormat(hass, this._config, { hour: "2-digit", minute: "2-digit" });
     const xTicks = [0, 1, 2, 3, 4].map((k) => {
       const x = start + ((end - start) * k) / 4;
       return { x, label: fmt.format(new Date(x)) };
@@ -2459,7 +2514,7 @@ class EnergyContractLiveCard extends ContractCardBase {
     });
     this._line = line.layout;
     this._lineUnit = unit;
-    this._timeFmt = new Intl.DateTimeFormat(locale(hass), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    this._timeFmt = timeFormat(hass, this._config, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     // Same heading as the gas chart, so both live cards have the same height.
     return html + `<div class="chart-head">${t(hass, "power")}</div><div class="line-chart">${line.html}</div>`;
   }
@@ -2556,6 +2611,7 @@ function shortLabel(text, max = 22) {
 class EnergyContractFlowCard extends ContractCardBase {
   static defaults = { level: "day", display: "usage", popup_opacity: 100 };
   static cacheable = true;
+  static seriesColors = true;
 
   static getStubConfig(hass) {
     return { entry: findContracts(hass)[0] || "", areas: [] };
@@ -2588,6 +2644,7 @@ class EnergyContractFlowCard extends ContractCardBase {
     schema.push(
       { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
       { name: "total_entity", selector: { entity: { filter: { domain: "sensor", device_class: "energy" } } } },
+      ...seriesColorSchema("flow"),
       { name: "popup_opacity", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
     );
     return schema;
@@ -2600,7 +2657,7 @@ class EnergyContractFlowCard extends ContractCardBase {
   }
 
   _frame() {
-    return timeFrame(this._hass, this._level, this._anchor);
+    return timeFrame(this._hass, this._level, this._anchor, this._config);
   }
 
   _dataKey() {
@@ -3055,6 +3112,9 @@ const EXTRA_STYLE = `<style>
   .flow-chart .flow-label { font-size: 10.5px; fill: var(--primary-text-color); paint-order: stroke;
     stroke: var(--card-background-color, var(--ha-card-background, #1c1c1c)); stroke-width: 3px; stroke-linejoin: round; }
   .flow-chart .flow-value { fill: var(--secondary-text-color); }
+  ha-card[style*="--ec-one"] .flow-chart .node:not(.unknown), ha-card[style*="--ec-one"] .flow-chart .band:not(.unknown) { fill: var(--ec-one); }
+  ha-card[style*="--ec-two"] .flow-chart .node.unknown { fill: var(--ec-two); }
+  ha-card[style*="--ec-two"] .flow-chart .band.unknown { fill: var(--ec-two); fill-opacity: 0.35; }
   .flow-chart.big .flow-label { font-size: 13px; stroke-width: 3.5px; }
   .chart-wrap.flow.card { cursor: zoom-in; }
   .flow-popup { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.55); display: flex;

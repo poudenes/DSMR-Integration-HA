@@ -14,6 +14,16 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-09
+
+### Toegevoegd
+
+- Verdeling: `color_one` (gemeten: totaal, areas en apparaten) en `color_two` (Onbekend), net
+  als bij de andere cards. Een eigen `color` per area of apparaat gaat voor.
+- Alle cards: de optie `time_format` voor de tijdnotatie: `auto` (standaard, volgt het
+  HA-profiel), `24` (21:00) of `12` (9 PM). Geldt voor assen, tooltips, het piekuur en de
+  tijden in de live-card.
+
 ## [0.7.2] - 2026-12-09
 
 ### Opgelost
@@ -333,7 +343,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.6.8...v0.7.0

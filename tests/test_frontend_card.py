@@ -56,10 +56,11 @@ def test_cards_show_own_fixed_costs() -> None:
 def test_series_colours() -> None:
     """Compare and trend (periods) and archive (normal / low) offer their own series colours."""
     card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
-    assert card.count("static seriesColors = true") == 3
+    assert card.count("static seriesColors = true") == 4
     assert card.count('seriesColorSchema("period")') == 2
     assert card.count('seriesColorSchema("tariff")') == 1
-    for kind in ("period", "tariff"):
+    assert card.count('seriesColorSchema("flow")') == 1
+    for kind in ("period", "tariff", "flow"):
         for n in ("one", "two"):
             assert card.count(f"editor_color_{n}_{kind}:") == 2
     assert card.count("schema.labelKey ||") == 2
@@ -76,6 +77,15 @@ def test_flow_card() -> None:
     assert "device?.name_by_user || device?.name" in card  # device name, not "Consumption [kWh]"
     for key in ("flow_title", "flow_empty", "unknown", "measured", "editor_areas", "editor_exclude"):
         assert card.count(f"  {key}:") == 2
+
+
+def test_time_format_option() -> None:
+    """Every card offers time_format (auto / 24 / 12) and formats hours with it."""
+    card = (CARD_PATH / CARD_FILENAME).read_text(encoding="utf-8")
+    assert card.count("timeSchema(hass)") == 3  # definition, main card editor, extra cards editor
+    assert "pad2(" not in card.split("function timeFrame")[1]  # no hard-coded 24h hours left
+    for key in ("editor_time_format", "time_auto", "time_24", "time_12"):
+        assert card.count(f"{key}:") == 2
 
 
 def test_main_card_breakdown_colours() -> None:
