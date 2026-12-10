@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.7.3";
+const CARD_VERSION = "0.7.4";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -2604,6 +2604,12 @@ function dropCommonWord(leaves) {
   }
 }
 
+// kWh in the flow card: always at least one decimal (2 below 10), so totals never look rounded.
+function flowUsage(hass, value) {
+  if (value === null || value === undefined) return "–";
+  return `${number(hass, value, Math.abs(value) < 10 ? 2 : 1)} kWh`;
+}
+
 function shortLabel(text, max = 22) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
@@ -2662,7 +2668,7 @@ class EnergyContractFlowCard extends ContractCardBase {
 
   _dataKey() {
     const c = this._config;
-    const nodes = JSON.stringify([c.areas, c.entities, c.exclude, c.names, c.total_entity]);
+    const nodes = JSON.stringify([c.areas, c.entities, c.exclude, c.names, c.colors, c.total_entity]);
     return [this._prefix, this._level, dayKey(this._frame().start), nodes].join("|");
   }
 
@@ -2697,6 +2703,9 @@ class EnergyContractFlowCard extends ContractCardBase {
     const hass = this._hass;
     const c = this._config;
     const names = c.names || {};
+    // colors: { area id or name, group name or entity id: any CSS colour }
+    const colors = c.colors && typeof c.colors === "object" ? c.colors : {};
+    const colorOf = (...keys) => keys.map((k) => (k ? cssColor(colors[k]) : null)).find(Boolean) || null;
     const exclude = new Set(flowList(c.exclude));
     const seen = new Set();
     const leaf = (item) => {
@@ -2704,7 +2713,7 @@ class EnergyContractFlowCard extends ContractCardBase {
       if (!id || exclude.has(id) || seen.has(id)) return null;
       seen.add(id);
       const own = (typeof item === "object" && item.name) || names[id];
-      return { id, name: own ? String(own) : flowEntityName(hass, id, names), auto: !own, color: cssColor(item?.color) };
+      return { id, name: own ? String(own) : flowEntityName(hass, id, names), auto: !own, color: cssColor(item?.color) || colorOf(id) };
     };
     const groups = [];
     for (const item of flowList(c.areas)) {
@@ -2716,13 +2725,14 @@ class EnergyContractFlowCard extends ContractCardBase {
         .map(leaf)
         .filter(Boolean);
       const name = item?.name || hass.areas?.[areaId]?.name || areaId;
-      if (children.length) groups.push({ key: `area:${areaId}`, name: String(name), color: cssColor(item?.color), children });
+      const color = cssColor(item?.color) || colorOf(areaId, hass.areas?.[areaId]?.name, item?.name, typeof item === "string" ? item : item?.area);
+      if (children.length) groups.push({ key: `area:${areaId}`, name: String(name), color, children });
     }
     for (const item of flowList(c.entities)) {
       const members = typeof item === "object" && item ? item.children || item.entities : null;
       if (members) {
         const children = flowList(members).map(leaf).filter(Boolean);
-        if (children.length) groups.push({ key: `group:${item.name}`, name: String(item.name || "–"), color: cssColor(item.color), children });
+        if (children.length) groups.push({ key: `group:${item.name}`, name: String(item.name || "–"), color: cssColor(item.color) || colorOf(item.name), children });
       } else {
         const node = leaf(item);
         if (node) groups.push({ ...node, key: node.id, children: [] });
@@ -2848,7 +2858,7 @@ class EnergyContractFlowCard extends ContractCardBase {
 
   _value(n) {
     const hass = this._hass;
-    return this._display === "cost" ? money(hass, n.cost) : usageText(hass, n.usage, "kWh");
+    return this._display === "cost" ? money(hass, n.cost) : flowUsage(hass, n.usage);
   }
 
   // The diagram; "card" is compact, "popup" is wide with full names.
@@ -2893,7 +2903,7 @@ class EnergyContractFlowCard extends ContractCardBase {
     const share = d.total[key] ? ` (${number(hass, (d.unknown[key] / d.total[key]) * 100, 0)}%)` : "";
     return `<div class="summary">
       <div><div class="label">${t(hass, "total")}</div><div class="big">${this._value(d.total)}</div><div class="sub">${
-        key === "usage" ? money(hass, d.total.cost) : usageText(hass, d.total.usage, "kWh")
+        key === "usage" ? money(hass, d.total.cost) : flowUsage(hass, d.total.usage)
       }</div></div>
       <div><div class="label">${t(hass, "measured")}</div><div class="big">${this._value(d.measured)}</div><div class="sub">${t(hass, "unknown")} ${this._value(d.unknown)}${share}</div></div>
     </div>`;
@@ -2998,7 +3008,7 @@ class EnergyContractFlowCard extends ContractCardBase {
       const n = layout.nodes[i];
       if (!n) return;
       const rows = [
-        [t(hass, "usage"), usageText(hass, n.usage, "kWh"), ""],
+        [t(hass, "usage"), flowUsage(hass, n.usage), ""],
         [t(hass, "cost"), money(hass, n.cost), ""],
       ];
       if (!n.total && d.total.usage) rows.push([t(hass, "share"), `${number(hass, (n.usage / d.total.usage) * 100, 0)}%`, ""]);

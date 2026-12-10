@@ -14,6 +14,18 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-10
+
+### Gewijzigd
+
+- Verdeling: kWh staan altijd met minstens één cijfer achter de komma (onder 10 kWh twee),
+  ook bij grote totalen zoals een jaar. Voorheen werd boven 100 kWh afgerond op hele getallen.
+
+### Toegevoegd
+
+- Verdeling: de optie `colors` met een eigen kleur per area (id of naam), groep of apparaat,
+  in elke CSS-notatie. De `areas`-lijst blijft gewoon, zodat de editor blijft werken.
+
 ## [0.7.3] - 2026-12-09
 
 ### Toegevoegd
@@ -343,7 +355,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.3...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.4...HEAD
+[0.7.4]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.0...v0.7.1

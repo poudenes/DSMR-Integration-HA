@@ -155,6 +155,9 @@ je door de geschiedenis, met Verbruik / Kosten wissel je tussen kWh en euro's.
   met `device_class: energy`, een oplopende stand en statistieken in de recorder. Dubbele
   sensoren zonder statistieken vallen zo vanzelf weg. Met `exclude` sluit je sensoren uit.
 - **entities**: losse sensoren, of een eigen groep met `name` en `children`.
+- **colors**: een eigen kleur per area (id of naam), groep of apparaat, in elke CSS-notatie
+  (`blue`, `"#2E7D32"`, `rgb(255, 120, 0)`). Apparaten krijgen de kleur van hun area, tenzij
+  ze er zelf een hebben.
 - **names**: eigen namen per sensor. Standaard is het de apparaatnaam; een woord dat in alle
   namen voorkomt (zoals "Switch") wordt weggelaten.
 - **total_entity**: een andere totaalsensor dan het stroomverbruik van het contract.
@@ -188,6 +191,10 @@ entities:
       - sensor.bed_right_kwh
 names:
   sensor.fridge_kwh: Koelkast
+colors:
+  Kitchen: "#2E7D32"
+  7658e17d8ede44a7be3562808673ca97: blue
+  sensor.fridge_kwh: rgb(255, 120, 0)
 ```
 
 ## Overstappen naar andere meters
