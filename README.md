@@ -164,7 +164,10 @@ je door de geschiedenis, met Verbruik / Kosten wissel je tussen kWh en euro's.
 - **Kosten**: per uur het verbruik maal de gemiddelde prijs van dat uur (normaal of dal), dus
   alles samen is precies de verbruikskosten van stroom; vaste kosten tellen niet mee.
 
-Alle areas en apparaten staan er altijd in, ook met 0. Klik op het diagram voor een groot
+Met `layout: vertical` staat het diagram rechtop: het totaal bovenaan, de areas in een rij
+eronder en per area de apparaten als staven naar rechts; handig bij veel apparaten.
+Apparaten zonder verbruik in de gekozen periode worden weggelaten; onderaan staat hoeveel, met
+"Bekijken" voor de lijst. Klik op het diagram voor een groot
 overzicht met volledige namen; daar opent een klik op een apparaat de details. Met `popup_opacity`
 (0–100%, standaard 100) maak je die popup doorzichtig.
 
@@ -175,6 +178,7 @@ onmogelijk grote stappen van een meter worden genegeerd.
 type: custom:energy-contract-flow-card
 entry: 3_jaar_zeker
 level: day             # day | month | year
+layout: vertical       # horizontal | vertical
 display: usage         # usage | cost
 areas:
   - Kitchen
