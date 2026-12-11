@@ -76,6 +76,7 @@ def test_flow_card() -> None:
     assert 'this._sankey(d, "popup")' in card  # large view on click
     assert 'this._config.layout === "vertical"' in card  # vertical layout
     assert "_hiddenNote(d)" in card  # devices without usage are listed, not drawn
+    assert "this._config.max_devices" in card and "data-expand" in card  # combine and expand all
     assert "colorOf(areaId, hass.areas?.[areaId]?.name" in card  # colours per area id or name
     assert "device?.name_by_user || device?.name" in card  # device name, not "Consumption [kWh]"
     for key in ("flow_title", "flow_empty", "unknown", "measured", "editor_areas", "editor_exclude"):

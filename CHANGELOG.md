@@ -14,6 +14,14 @@ zodra alles uit de SPEC (import, card, acties, tests) klaar is.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-11
+
+### Toegevoegd
+
+- Verdeling: de optie `max_devices`: per area alleen de grootste apparaten, de rest samen als
+  "Overig (n)" (de tooltip noemt welke). Onderaan zet "Alles uitklappen" alle apparaten terug
+  en "Inklappen" vat ze weer samen; ook in de popup. Standaard 0 = alles tonen.
+
 ## [0.8.0] - 2026-12-10
 
 ### Toegevoegd
@@ -368,7 +376,8 @@ Eerste versie.
 - Nederlandse en Engelse vertalingen, iconen per sensor en een eigen integratie-icoon
   (licht en donker).
 
-[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.4...v0.8.0
 [0.7.4]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/poudenes/DSMR-Integration-HA/compare/v0.7.2...v0.7.3

@@ -166,6 +166,8 @@ je door de geschiedenis, met Verbruik / Kosten wissel je tussen kWh en euro's.
 
 Met `layout: vertical` staat het diagram rechtop: het totaal bovenaan, de areas in een rij
 eronder en per area de apparaten als staven naar rechts; handig bij veel apparaten.
+Met `max_devices` (bijvoorbeeld 4) toont elke area alleen de grootste apparaten en komt de rest
+samen als "Overig (n)"; onderaan klap je met "Alles uitklappen" alles open.
 Apparaten zonder verbruik in de gekozen periode worden weggelaten; onderaan staat hoeveel, met
 "Bekijken" voor de lijst. Klik op het diagram voor een groot
 overzicht met volledige namen; daar opent een klik op een apparaat de details. Met `popup_opacity`
@@ -179,6 +181,7 @@ type: custom:energy-contract-flow-card
 entry: 3_jaar_zeker
 level: day             # day | month | year
 layout: vertical       # horizontal | vertical
+max_devices: 4         # per area; de rest als "Overig" (0 = alles)
 display: usage         # usage | cost
 areas:
   - Kitchen

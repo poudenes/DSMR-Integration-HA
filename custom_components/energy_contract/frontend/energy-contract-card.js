@@ -7,7 +7,7 @@
  * Plain web component, no build step; colours come from the HA theme.
  */
 
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.8.1";
 const STATS_REFRESH_MS = 15 * 60 * 1000;
 const WARNING_DAYS = 60;
 const TOTAL_MONTH_SUFFIX = "_kosten_totaal_deze_maand";
@@ -1108,6 +1108,12 @@ Object.assign(STRINGS.nl, {
   flow_zero: "{count} entiteiten zonder verbruik weggelaten",
   flow_zero_show: "Bekijken",
   flow_zero_hide: "Verbergen",
+  flow_other: "Overig ({count})",
+  flow_combined: "Kleinere apparaten van {count} areas samengevoegd",
+  flow_all_shown: "Alle apparaten getoond",
+  flow_expand_all: "Alles uitklappen",
+  flow_collapse: "Inklappen",
+  editor_max_devices: "Max. apparaten per area (rest samen als Overig; 0 = alles)",
   editor_layout: "Weergave",
   layout_horizontal: "Liggend (van links naar rechts)",
   layout_vertical: "Staand (naar beneden, dan naar rechts)",
@@ -1186,6 +1192,12 @@ Object.assign(STRINGS.en, {
   flow_zero: "{count} entities without usage left out",
   flow_zero_show: "Show",
   flow_zero_hide: "Hide",
+  flow_other: "Other ({count})",
+  flow_combined: "Smaller devices of {count} areas combined",
+  flow_all_shown: "All devices shown",
+  flow_expand_all: "Expand all",
+  flow_collapse: "Collapse",
+  editor_max_devices: "Max. devices per area (rest together as Other; 0 = all)",
   editor_layout: "Layout",
   layout_horizontal: "Horizontal (left to right)",
   layout_vertical: "Vertical (down, then right)",
@@ -2668,6 +2680,7 @@ class EnergyContractFlowCard extends ContractCardBase {
     schema.push(
       { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "sensor", device_class: "energy" } } } },
       { name: "total_entity", selector: { entity: { filter: { domain: "sensor", device_class: "energy" } } } },
+      { name: "max_devices", selector: { number: { min: 0, max: 30, step: 1, mode: "box" } } },
       ...seriesColorSchema("flow"),
       { name: "popup_opacity", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
     );
@@ -2691,7 +2704,7 @@ class EnergyContractFlowCard extends ContractCardBase {
   }
 
   _extraSignature() {
-    return `${this._display}|${this._expanded ? 1 : 0}|${this._showZero ? 1 : 0}`;
+    return `${this._display}|${this._expanded ? 1 : 0}|${this._showZero ? 1 : 0}|${this._expandAll ? 1 : 0}`;
   }
 
   _getAnchor() {
@@ -2838,10 +2851,33 @@ class EnergyContractFlowCard extends ContractCardBase {
       groups.push({ ...g, children: g.children.filter(used).sort((a, b) => pick(b) - pick(a)) });
     }
     groups.sort((a, b) => pick(b) - pick(a));
+    // max_devices: per area the largest devices; the rest together as "Other (n)".
+    const limit = Math.max(0, Math.floor(Number(this._config.max_devices) || 0));
+    let combined = 0;
+    if (limit && !this._expandAll) {
+      for (const g of groups) {
+        if (g.children.length <= limit + 1) continue;
+        const rest = g.children.slice(limit);
+        g.children = [
+          ...g.children.slice(0, limit),
+          {
+            key: `other:${g.key}`,
+            name: t(this._hass, "flow_other", { count: rest.length }),
+            other: true,
+            names: rest.map((ch) => ch.name),
+            usage: rest.reduce((a, ch) => a + (ch.usage || 0), 0),
+            cost: rest.reduce((a, ch) => a + (ch.cost || 0), 0),
+            color: g.color,
+          },
+        ];
+        combined++;
+      }
+    }
     const unknown = d.unknown[key] >= FLOW_MIN || !groups.length
       ? { key: "unknown", name: t(this._hass, "unknown"), unknown: true, ...d.unknown, children: [] }
       : null;
-    return { groups, unknown, hidden, hiddenCount: hidden.reduce((a, h) => a + h.names.length, 0) };
+    const expandable = limit > 0 && groups.some((g) => g.children.length > limit + 1 || g.children.some((ch) => ch.other));
+    return { groups, unknown, hidden, hiddenCount: hidden.reduce((a, h) => a + h.names.length, 0), combined, expandable };
   }
 
   // Horizontal: columns (total → areas → devices) from left to right.
@@ -3013,12 +3049,18 @@ class EnergyContractFlowCard extends ContractCardBase {
       <svg class="flow-chart vertical ${big ? "big" : ""}" viewBox="-2 -4 ${width + 4} ${layout.height + 8}">${svg}</svg><div class="tip" hidden></div></div>`;
   }
 
-  // "12 entities with no usage left out · Show" (and the list when opened).
+  // "Devices of 3 areas combined · Expand all" and "12 entities with no usage left out · Show".
   _hiddenNote(d) {
     const hass = this._hass;
-    const { hidden, hiddenCount } = this._visible(d);
-    if (!hiddenCount) return "";
-    let html = `<div class="flow-zero">${esc(t(hass, "flow_zero", { count: hiddenCount }))} · <button class="link" data-zero>${t(hass, this._showZero ? "flow_zero_hide" : "flow_zero_show")}</button></div>`;
+    const { hidden, hiddenCount, combined, expandable } = this._visible(d);
+    let html = "";
+    if (expandable && (combined || this._expandAll)) {
+      html += `<div class="flow-zero">${
+        this._expandAll ? esc(t(hass, "flow_all_shown")) : esc(t(hass, "flow_combined", { count: combined }))
+      } · <button class="link" data-expand>${t(hass, this._expandAll ? "flow_collapse" : "flow_expand_all")}</button></div>`;
+    }
+    if (!hiddenCount) return html;
+    html += `<div class="flow-zero">${esc(t(hass, "flow_zero", { count: hiddenCount }))} · <button class="link" data-zero>${t(hass, this._showZero ? "flow_zero_hide" : "flow_zero_show")}</button></div>`;
     if (this._showZero) {
       html += `<div class="flow-zero-list">${hidden
         .map((h) => `<div><span class="flow-zero-area">${esc(h.name)}:</span> ${esc(h.names.join(", "))}</div>`)
@@ -3114,6 +3156,10 @@ class EnergyContractFlowCard extends ContractCardBase {
       this._showZero = !this._showZero;
       this._update();
     });
+    this._on("[data-expand]", () => {
+      this._expandAll = !this._expandAll;
+      this._update();
+    });
     this._on(".nav-btn[data-nav]", (el) => {
       this._anchor = shiftAnchor(this._level, this._anchor, Number(el.dataset.step));
       this._update();
@@ -3155,7 +3201,8 @@ class EnergyContractFlowCard extends ContractCardBase {
         [t(hass, "cost"), money(hass, n.cost), ""],
       ];
       if (!n.total && d.total.usage) rows.push([t(hass, "share"), `${number(hass, (n.usage / d.total.usage) * 100, 0)}%`, ""]);
-      tip.innerHTML = `<div class="tip-title">${esc(n.name)}</div>${tipRows(rows)}`;
+      const names = n.other ? `<div class="tip-muted">${esc(shortLabel(n.names.join(", "), 120))}</div>` : "";
+      tip.innerHTML = `<div class="tip-title">${esc(n.name)}</div>${tipRows(rows)}${names}`;
       tip.hidden = false;
       const rect = svg.getBoundingClientRect();
       positionTip(wrap, tip, ((ev.clientX - rect.left) / rect.width) * layout.width, layout.width);
